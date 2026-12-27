@@ -1,0 +1,304 @@
+--- rc26/build.py
++++ rc27/build.py
+@@ -19,7 +19,7 @@
+ BUILD = ROOT / '.build'
+ OUT = ROOT / 'dist'
+ MOD = ROOT / 'module'
+-VERSION = '1.0.0-rc26'
++VERSION = '1.0.0-rc27'
+ MIN_API = 34
+ 
+ SOURCES = [
+--- rc26/build_source.py
++++ rc27/build_source.py
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env python3
+ import pathlib, zipfile
+ root = pathlib.Path(__file__).resolve().parent
+-out = root / 'dist' / 'LocalLedger-PureModule-v1.0.0-rc26-source.zip'
++out = root / 'dist' / 'LocalLedger-PureModule-v1.0.0-rc27-source.zip'
+ out.parent.mkdir(parents=True, exist_ok=True)
+ allowed = ('README.md', 'build.py', 'build_source.py', 'src/', 'module/', 'tests/', 'docs/')
+ exclude = {'module/ledger.jar'}
+--- rc26/module/customize.sh
++++ rc27/module/customize.sh
+@@ -1,6 +1,6 @@
+ #!/system/bin/sh
+ SKIPUNZIP=0
+-ui_print 'LocalLedger 纯模块记账 1.0.0-rc26'
++ui_print 'LocalLedger 纯模块记账 1.0.0-rc27'
+ [ "$BOOTMODE" = true ] || abort '仅支持Android管理器安装，不支持Recovery'
+ API_LEVEL=${API:-$(getprop ro.build.version.sdk)}
+ [ "$API_LEVEL" -ge 34 ] 2>/dev/null || abort '仅支持Android14 / API34及以上（FLAG_NOT_ACCESSIBILITY_TOOL）'
+--- rc26/module/module.prop
++++ rc27/module/module.prop
+@@ -1,6 +1,6 @@
+ id=localledger_autobook
+ name=LocalLedger · 本地自动记账（纯模块）
+-version=1.0.0-rc26
+-versionCode=125
++version=1.0.0-rc27
++versionCode=126
+ author=LocalLedger contributors
+ description=API34+ root-only read-only foreground success-page collector, local ledger and WebUI. No APK, network, payment actions, accessibility toggles, or old app database access.
+--- rc26/module/webroot/app.js
++++ rc27/module/webroot/app.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ (() => {
+-  const VERSION = '1.0.0-rc26';
++  const VERSION = '1.0.0-rc27';
+   const CONTROL = 'sh /data/adb/modules/localledger_autobook/control.sh ';
+   const FIXED = Object.freeze({
+     status: CONTROL + 'status', start: CONTROL + 'start', stop: CONTROL + 'stop',
+@@ -801,7 +801,7 @@
+     // control.sh gives the probe 8s and reports `slow` when it had to stop waiting, so a wedged
+     // child never leaves the page spinning.
+     const hint = visible
+-      ? 'Root 图层首个缓冲事务已提交，请目视确认顶部状态栏下方的“通知自检”；约 6 秒收起。胶囊不展示金额和商户，提交不等于最终可见，通知栏不会新增通知。'
++      ? '迷你胶囊首帧已提交：顶部“通知自检”，显示 2 秒。胶囊不展示金额和商户；请目视确认，通知栏不会新增通知。'
+       : result.slow === true
+         ? '自检超过 8 秒未完成，已结束等待；没有确认显示，也不能确认振动成功。'
+         : report.live === 'GAVE_UP'
+--- rc26/module/webroot/index.html
++++ rc27/module/webroot/index.html
+@@ -3,11 +3,10 @@
+ <head>
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+-  <!-- Immersive status bar: the host WebView paints the system bar with this colour, so the
+-       page background continues seamlessly under the clock and battery icons. -->
+-  <meta name="theme-color" content="#f4f5f0" media="(prefers-color-scheme: light)">
+-  <meta name="theme-color" content="#111b16" media="(prefers-color-scheme: dark)">
+-  <meta name="color-scheme" content="light dark">
++  <!-- Use a white page to match the user's host status bar. The native manager owns
++       the system bar; theme-color is a hint, not a guarantee of edge-to-edge control. -->
++  <meta name="theme-color" content="#ffffff">
++  <meta name="color-scheme" content="only light">
+   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'">
+   <meta name="referrer" content="no-referrer">
+   <title>LocalLedger · 本地账本</title>
+@@ -54,7 +53,7 @@
+         <button id="pending-more" class="button secondary more" type="button" hidden>显示更多</button>
+       </section>
+       <section id="panel-module" role="tabpanel" aria-labelledby="tab-module" hidden>
+-        <div class="section-heading"><h2>模块控制</h2><span class="eyebrow">1.0.0-rc26</span></div>
++        <div class="section-heading"><h2>模块控制</h2><span class="eyebrow">1.0.0-rc27</span></div>
+         <section class="card"><div class="card-heading"><h3>自动记账</h3><span id="run-state" class="pill">未连接</span></div><p class="muted">启用会开启自动启动并立即启动；停用会关闭自动启动并停止，不删除账本。</p><dl class="facts"><div><dt>自动启动</dt><dd id="enabled-state">—</dd></div><div><dt>运行状态</dt><dd id="running-state">—</dd></div><div><dt>系统要求</dt><dd>Android 14 / API 34+</dd></div></dl><p id="sdk-warning" class="notice warning" hidden>当前系统低于 API 34，已禁用启动。请使用 Android 14 或更高版本。</p><div class="button-row"><button id="start" class="button primary" type="button" data-connected disabled>启用并启动</button><button id="stop" class="button secondary" type="button" data-connected disabled>停用并停止</button></div></section>
+         <section class="card"><div class="card-heading"><h3>连接诊断</h3><button id="diagnose" class="text-button" type="button" data-connected disabled>刷新诊断</button></div><p class="muted">诊断为后端快照；缺失字段显示未知。自检只启动 Android 系统上下文，不扫描页面、不访问账本。</p><div class="button-row"><button id="bootcheck" class="button secondary" type="button" data-connected disabled>启动自检（不扫描页面）</button><button id="notifytest" class="button secondary" type="button" data-connected disabled>发送测试通知</button></div><dl id="diagnostic-facts" class="facts"><div><dt>桥接</dt><dd>未连接</dd></div></dl><div id="channel-stats" class="channel-stats"></div><div id="unmatched-page" class="unmatched-page" hidden></div></section>
+         <section class="card about"><h3>一份只留在本机的账本</h3><p>纯模块 WebUI，无独立 APK、无云端、无 CDN。模块标识：<code>localledger_autobook</code>。</p><p>不自动读取或导入旧 APK 的账本，也不会卸载、启动或修改旧 APK。迁移前，请先在旧应用里<strong>导出 CSV 并妥善保存旧账</strong>；旧数据不会自动出现在这里。</p><p>月汇总按设备本地时区计算，付款和转账都作为支出展示；以支付应用实际账单为准。界面未连接时不显示模拟数据。</p></section>
+--- rc26/module/webroot/style.css
++++ rc27/module/webroot/style.css
+@@ -1,4 +1,4 @@
+-:root{color-scheme:light dark;--bg:#f4f5f0;--surface:#fff;--surface2:#f0f3ed;--ink:#172b23;--muted:#68776e;--line:#dde4dd;--accent:#245c42;--accent-light:#e6efe5;--warning:#755116;--warning-bg:#fff3d9;--danger:#a12d30;--shadow:0 8px 30px #173b2210;font-family:system-ui,-apple-system,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-synthesis:none;-webkit-text-size-adjust:100%}html{background:var(--bg);min-height:100%}*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.65;overscroll-behavior-y:none}button,input,select,textarea{font:inherit}button,input,select,textarea,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.43}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #77ad7d;outline-offset:3px}button{touch-action:manipulation}h1,h2,h3,p{margin-top:0}h1{font-size:22px;line-height:1.2;letter-spacing:-.7px;margin-bottom:4px;font-weight:750}h2{font-size:18px;letter-spacing:-.3px;margin:0}h3{font-size:16px;margin-bottom:10px}p{margin-bottom:12px}.app{max-width:740px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}.topbar,.brand,.connection,.section-heading,.card-heading,.summary-top,.button-row{display:flex;align-items:center}.topbar,.section-heading,.card-heading,.summary-top{justify-content:space-between;gap:12px}.topbar{margin-bottom:24px}.brand{gap:13px}.brand-mark{display:grid;place-items:center;position:relative;width:46px;height:46px;border-radius:15px;background:var(--accent);color:#fff;font-family:Georgia,serif;font-size:32px;line-height:1;box-shadow:0 6px 15px #245c421b}.brand-mark span{position:absolute;font-family:system-ui;font-size:28px;right:7px;bottom:6px;color:#c7df9a}.brand p{margin:0;color:var(--muted);font-size:12px;letter-spacing:1px}.icon-button{border:1px solid var(--line);border-radius:50%;width:44px;height:44px;flex-shrink:0;background:var(--surface);color:var(--ink);font-size:25px;line-height:1;display:grid;place-items:center}.connection{gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:12px}.dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#999f98}.dot.online{background:#36784c;box-shadow:0 0 0 4px #36784c14}.local-label{margin-left:auto;border:1px solid var(--line);padding:1px 8px;border-radius:20px;font-size:10px;letter-spacing:1px}.notice{padding:12px 14px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;font-size:12px;overflow-wrap:anywhere}.notice.error{color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--surface));border-color:color-mix(in srgb,var(--danger) 20%,var(--line))}.warning{background:var(--warning-bg);border-color:color-mix(in srgb,var(--warning) 20%,var(--warning-bg));color:var(--warning)}.tabs{display:flex;gap:4px;background:var(--surface2);padding:5px;border:1px solid var(--line);border-radius:14px;margin:23px 0}.tabs button{min-height:42px;flex:1;border:0;border-radius:10px;color:var(--muted);background:transparent;font-weight:650;font-size:13px}.tabs button[aria-selected=true]{background:var(--surface);color:var(--accent);box-shadow:0 2px 6px #173b220c}.badge{font-size:10px;display:inline-block;min-width:17px;margin-left:3px;vertical-align:1px;background:var(--line);padding:0 5px;border-radius:20px}.summary-card{background:#234f3b;color:#fff;border-radius:22px;padding:24px;box-shadow:0 12px 24px #234f3b1a;position:relative;overflow:hidden}.summary-top{font-size:12px;color:#dbe8dd;align-items:flex-start}.month-control input{border:1px solid #ffffff32;color:#fff;border-radius:8px;background:#ffffff0b;min-height:32px;min-width:0;width:142px;padding:3px 8px;color-scheme:dark;line-height:1.2}.total{font-size:43px;line-height:1.25;letter-spacing:-1.5px;font-weight:600;font-variant-numeric:tabular-nums;margin:18px 0 24px;overflow-wrap:anywhere}.summary-grid{display:grid;grid-template-columns:1fr 1fr .8fr;gap:12px}.summary-grid div{display:flex;flex-direction:column;gap:5px;min-width:0}.summary-grid span{font-size:11px;color:#cfdecf}.summary-grid strong{font-size:17px;font-weight:550;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.summary-foot{font-size:10px;color:#c3d8c7;padding-top:15px;border-top:1px solid #ffffff20;margin:18px 0 0;letter-spacing:.3px}.section-heading{margin:25px 0 16px}.text-button{background:transparent;border:0;color:var(--accent);font-size:12px;font-weight:650;padding:10px 0;min-height:44px;flex-shrink:0}.filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.filters label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:11px}.filters select{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;width:100%;min-height:43px;padding:8px 12px;font-size:13px}.muted{color:var(--muted);font-size:12px;line-height:1.8;overflow-wrap:anywhere}.entry-list{list-style:none;padding:0;margin:0}.entry{padding:17px 0;border-bottom:1px solid var(--line)}.entry-main{display:flex;align-items:center;gap:12px}.channel-icon{width:39px;height:39px;flex-shrink:0;border-radius:13px;display:grid;place-items:center;background:var(--accent-light);color:var(--accent);font-weight:700;font-size:16px}.channel-icon.alipay{background:#e8eef9;color:#3766a4}.entry-info{flex:1;min-width:0}.merchant{display:block;font-size:14px;font-weight:650;overflow-wrap:anywhere;line-height:1.45}.entry-meta{font-size:10px;line-height:1.7;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}.entry-money{font-size:17px;font-variant-numeric:tabular-nums;font-weight:650;line-height:1.35;max-width:47%;text-align:right;overflow-wrap:anywhere;flex-shrink:0}.entry-money small{display:block;font-size:10px;font-weight:400;color:var(--warning);margin-top:4px}.entry-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:13px}.entry-actions button{min-height:38px;min-width:68px;border-radius:8px;font-size:12px;padding:7px 14px}.empty{text-align:center;color:var(--muted);padding:50px 15px;font-size:13px}.empty span{display:block;font-size:11px;opacity:.8;margin-top:8px}.button{padding:11px 17px;min-height:46px;border-radius:11px;border:1px solid transparent;font-size:13px;font-weight:650;line-height:1.5}.primary{background:var(--accent);color:#fff}.secondary{background:var(--surface);color:var(--ink);border-color:var(--line)}.danger{background:var(--danger);color:#fff}.danger-quiet{background:transparent;border:1px solid var(--line);color:var(--danger)}.button-row{gap:10px;flex-wrap:wrap;margin-top:18px}.button-row>.button{flex:1}.more{width:100%;margin-top:20px}.eyebrow{font-size:10px;color:var(--muted);letter-spacing:.6px;white-space:nowrap}.card{border-radius:17px;background:var(--surface);border:1px solid var(--line);padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}.card-heading h3{margin:0}.card-heading{margin-bottom:12px}.pill{border-radius:20px;background:var(--surface2);padding:4px 10px;font-size:10px;white-space:nowrap}.pill.good{background:var(--accent-light);color:var(--accent)}.facts{margin:0;font-size:12px}.facts>div{display:flex;justify-content:space-between;gap:15px;padding:8px 0;border-bottom:1px solid var(--line)}.facts>div:last-child{border:0}.facts dt{color:var(--muted);flex-shrink:0}.facts dd{margin:0;text-align:right;overflow-wrap:anywhere;word-break:break-word}.channel-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.channel-stat{background:var(--surface2);padding:13px;border-radius:12px;min-width:0}.channel-stat h4{font-size:13px;margin:0 0 7px}.channel-stat p{font-size:10px;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}.about p{font-size:12px;color:var(--muted);line-height:1.9}.about p:last-child{margin-bottom:0}code{font-size:11px;overflow-wrap:anywhere}footer{display:flex;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:1px;color:var(--muted);padding-top:40px}dialog{border:1px solid var(--line);border-radius:21px;background:var(--surface);color:var(--ink);padding:24px;width:calc(100% - 32px);max-width:580px;max-height:85dvh;overflow:auto;box-shadow:0 25px 90px #0004}dialog::backdrop{background:#0e221b99;backdrop-filter:blur(5px)}dialog h2{margin-bottom:15px}.dialog-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.csv-label{display:block;margin:20px 0 8px;font-size:11px;color:var(--muted)}#csv-preview{width:100%;height:170px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font-size:11px;padding:12px;tab-size:2}#export-status{font-size:12px;overflow-wrap:anywhere}.export-actions>.button{flex:1 0 110px}.sr-only,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.skip:focus{display:block;background:var(--surface);color:var(--accent);padding:15px} [hidden]{display:none!important}@media(min-width:650px){.app{padding-top:40px}.topbar{margin-bottom:26px}.summary-card{padding:30px}.total{font-size:54px}.summary-grid strong{font-size:20px}.entry{padding:20px 4px}.merchant{font-size:15px}.entry-meta{font-size:11px}.channel-icon{width:43px;height:43px}.tabs{max-width:420px;margin-left:auto;margin-right:auto}.entry-actions{margin-top:8px}}@media(max-width:359px){.app{padding-left:14px;padding-right:14px}.summary-card{padding:20px}.summary-top{flex-wrap:wrap}.total{font-size:37px}.summary-grid strong{font-size:14px}.channel-stats{grid-template-columns:1fr}.entry-money{font-size:15px}footer{letter-spacing:0}}@media(prefers-color-scheme:dark){:root{--bg:#111b16;--surface:#1b2820;--surface2:#223027;--ink:#e4ebe1;--muted:#a6b5a8;--line:#334638;--accent:#a8cba0;--accent-light:#2f4834;--warning:#ebc373;--warning-bg:#392f1c;--danger:#ed9494;--shadow:none}.brand-mark{background:#37573d}.primary{background:#a8cba0;color:#17291b}.danger{background:#a2373e;color:white}.channel-icon.alipay{background:#273b52;color:#a1bfe3}.summary-card{background:#254c37}.dot.online{background:#a8cba0}.month-control input{color-scheme:dark}}@media(prefers-reduced-motion:no-preference){button{transition:background .15s,opacity .15s,transform .15s}button:not(:disabled):active{transform:translateY(1px)}}
++:root{color-scheme:only light;--bg:#fff;--surface:#fff;--surface2:#f0f3ed;--ink:#172b23;--muted:#68776e;--line:#dde4dd;--accent:#245c42;--accent-light:#e6efe5;--warning:#755116;--warning-bg:#fff3d9;--danger:#a12d30;--shadow:0 8px 30px #173b2210;font-family:system-ui,-apple-system,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-synthesis:none;-webkit-text-size-adjust:100%}html{background:var(--bg);min-height:100%}*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.65;overscroll-behavior-y:none}button,input,select,textarea{font:inherit}button,input,select,textarea,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.43}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #77ad7d;outline-offset:3px}button{touch-action:manipulation}h1,h2,h3,p{margin-top:0}h1{font-size:22px;line-height:1.2;letter-spacing:-.7px;margin-bottom:4px;font-weight:750}h2{font-size:18px;letter-spacing:-.3px;margin:0}h3{font-size:16px;margin-bottom:10px}p{margin-bottom:12px}.app{max-width:740px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}.topbar,.brand,.connection,.section-heading,.card-heading,.summary-top,.button-row{display:flex;align-items:center}.topbar,.section-heading,.card-heading,.summary-top{justify-content:space-between;gap:12px}.topbar{margin-bottom:24px}.brand{gap:13px}.brand-mark{display:grid;place-items:center;position:relative;width:46px;height:46px;border-radius:15px;background:var(--accent);color:#fff;font-family:Georgia,serif;font-size:32px;line-height:1;box-shadow:0 6px 15px #245c421b}.brand-mark span{position:absolute;font-family:system-ui;font-size:28px;right:7px;bottom:6px;color:#c7df9a}.brand p{margin:0;color:var(--muted);font-size:12px;letter-spacing:1px}.icon-button{border:1px solid var(--line);border-radius:50%;width:44px;height:44px;flex-shrink:0;background:var(--surface);color:var(--ink);font-size:25px;line-height:1;display:grid;place-items:center}.connection{gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:12px}.dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#999f98}.dot.online{background:#36784c;box-shadow:0 0 0 4px #36784c14}.local-label{margin-left:auto;border:1px solid var(--line);padding:1px 8px;border-radius:20px;font-size:10px;letter-spacing:1px}.notice{padding:12px 14px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;font-size:12px;overflow-wrap:anywhere}.notice.error{color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--surface));border-color:color-mix(in srgb,var(--danger) 20%,var(--line))}.warning{background:var(--warning-bg);border-color:color-mix(in srgb,var(--warning) 20%,var(--warning-bg));color:var(--warning)}.tabs{display:flex;gap:4px;background:var(--surface2);padding:5px;border:1px solid var(--line);border-radius:14px;margin:23px 0}.tabs button{min-height:42px;flex:1;border:0;border-radius:10px;color:var(--muted);background:transparent;font-weight:650;font-size:13px}.tabs button[aria-selected=true]{background:var(--surface);color:var(--accent);box-shadow:0 2px 6px #173b220c}.badge{font-size:10px;display:inline-block;min-width:17px;margin-left:3px;vertical-align:1px;background:var(--line);padding:0 5px;border-radius:20px}.summary-card{background:#234f3b;color:#fff;border-radius:22px;padding:24px;box-shadow:0 12px 24px #234f3b1a;position:relative;overflow:hidden}.summary-top{font-size:12px;color:#dbe8dd;align-items:flex-start}.month-control input{border:1px solid #ffffff32;color:#fff;border-radius:8px;background:#ffffff0b;min-height:32px;min-width:0;width:142px;padding:3px 8px;color-scheme:dark;line-height:1.2}.total{font-size:43px;line-height:1.25;letter-spacing:-1.5px;font-weight:600;font-variant-numeric:tabular-nums;margin:18px 0 24px;overflow-wrap:anywhere}.summary-grid{display:grid;grid-template-columns:1fr 1fr .8fr;gap:12px}.summary-grid div{display:flex;flex-direction:column;gap:5px;min-width:0}.summary-grid span{font-size:11px;color:#cfdecf}.summary-grid strong{font-size:17px;font-weight:550;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.summary-foot{font-size:10px;color:#c3d8c7;padding-top:15px;border-top:1px solid #ffffff20;margin:18px 0 0;letter-spacing:.3px}.section-heading{margin:25px 0 16px}.text-button{background:transparent;border:0;color:var(--accent);font-size:12px;font-weight:650;padding:10px 0;min-height:44px;flex-shrink:0}.filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.filters label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:11px}.filters select{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;width:100%;min-height:43px;padding:8px 12px;font-size:13px}.muted{color:var(--muted);font-size:12px;line-height:1.8;overflow-wrap:anywhere}.entry-list{list-style:none;padding:0;margin:0}.entry{padding:17px 0;border-bottom:1px solid var(--line)}.entry-main{display:flex;align-items:center;gap:12px}.channel-icon{width:39px;height:39px;flex-shrink:0;border-radius:13px;display:grid;place-items:center;background:var(--accent-light);color:var(--accent);font-weight:700;font-size:16px}.channel-icon.alipay{background:#e8eef9;color:#3766a4}.entry-info{flex:1;min-width:0}.merchant{display:block;font-size:14px;font-weight:650;overflow-wrap:anywhere;line-height:1.45}.entry-meta{font-size:10px;line-height:1.7;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}.entry-money{font-size:17px;font-variant-numeric:tabular-nums;font-weight:650;line-height:1.35;max-width:47%;text-align:right;overflow-wrap:anywhere;flex-shrink:0}.entry-money small{display:block;font-size:10px;font-weight:400;color:var(--warning);margin-top:4px}.entry-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:13px}.entry-actions button{min-height:38px;min-width:68px;border-radius:8px;font-size:12px;padding:7px 14px}.empty{text-align:center;color:var(--muted);padding:50px 15px;font-size:13px}.empty span{display:block;font-size:11px;opacity:.8;margin-top:8px}.button{padding:11px 17px;min-height:46px;border-radius:11px;border:1px solid transparent;font-size:13px;font-weight:650;line-height:1.5}.primary{background:var(--accent);color:#fff}.secondary{background:var(--surface);color:var(--ink);border-color:var(--line)}.danger{background:var(--danger);color:#fff}.danger-quiet{background:transparent;border:1px solid var(--line);color:var(--danger)}.button-row{gap:10px;flex-wrap:wrap;margin-top:18px}.button-row>.button{flex:1}.more{width:100%;margin-top:20px}.eyebrow{font-size:10px;color:var(--muted);letter-spacing:.6px;white-space:nowrap}.card{border-radius:17px;background:var(--surface);border:1px solid var(--line);padding:20px;margin-bottom:16px;box-shadow:var(--shadow)}.card-heading h3{margin:0}.card-heading{margin-bottom:12px}.pill{border-radius:20px;background:var(--surface2);padding:4px 10px;font-size:10px;white-space:nowrap}.pill.good{background:var(--accent-light);color:var(--accent)}.facts{margin:0;font-size:12px}.facts>div{display:flex;justify-content:space-between;gap:15px;padding:8px 0;border-bottom:1px solid var(--line)}.facts>div:last-child{border:0}.facts dt{color:var(--muted);flex-shrink:0}.facts dd{margin:0;text-align:right;overflow-wrap:anywhere;word-break:break-word}.channel-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.channel-stat{background:var(--surface2);padding:13px;border-radius:12px;min-width:0}.channel-stat h4{font-size:13px;margin:0 0 7px}.channel-stat p{font-size:10px;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}.about p{font-size:12px;color:var(--muted);line-height:1.9}.about p:last-child{margin-bottom:0}code{font-size:11px;overflow-wrap:anywhere}footer{display:flex;justify-content:space-between;gap:12px;font-size:9px;letter-spacing:1px;color:var(--muted);padding-top:40px}dialog{border:1px solid var(--line);border-radius:21px;background:var(--surface);color:var(--ink);padding:24px;width:calc(100% - 32px);max-width:580px;max-height:85dvh;overflow:auto;box-shadow:0 25px 90px #0004}dialog::backdrop{background:#0e221b99;backdrop-filter:blur(5px)}dialog h2{margin-bottom:15px}.dialog-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.csv-label{display:block;margin:20px 0 8px;font-size:11px;color:var(--muted)}#csv-preview{width:100%;height:170px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font-size:11px;padding:12px;tab-size:2}#export-status{font-size:12px;overflow-wrap:anywhere}.export-actions>.button{flex:1 0 110px}.sr-only,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.skip:focus{display:block;background:var(--surface);color:var(--accent);padding:15px} [hidden]{display:none!important}@media(min-width:650px){.app{padding-top:40px}.topbar{margin-bottom:26px}.summary-card{padding:30px}.total{font-size:54px}.summary-grid strong{font-size:20px}.entry{padding:20px 4px}.merchant{font-size:15px}.entry-meta{font-size:11px}.channel-icon{width:43px;height:43px}.tabs{max-width:420px;margin-left:auto;margin-right:auto}.entry-actions{margin-top:8px}}@media(max-width:359px){.app{padding-left:14px;padding-right:14px}.summary-card{padding:20px}.summary-top{flex-wrap:wrap}.total{font-size:37px}.summary-grid strong{font-size:14px}.channel-stats{grid-template-columns:1fr}.entry-money{font-size:15px}footer{letter-spacing:0}}@media(prefers-reduced-motion:no-preference){button{transition:background .15s,opacity .15s,transform .15s}button:not(:disabled):active{transform:translateY(1px)}}
+ 
+ /* Last unreadable screen: monospace so spacing/line breaks stay recognisable when copied. */
+ .unmatched-page {
+--- rc26/src/org/localledger/module/CapsuleLayout.java
++++ rc27/src/org/localledger/module/CapsuleLayout.java
+@@ -3,6 +3,7 @@
+ /** Bounded geometry for a small, non-interactive layer below the status bar/camera area. */
+ final class CapsuleLayout {
+     private CapsuleLayout() { }
++    static final long DISPLAY_MILLIS = 2000L;
+ 
+     // x, y, width, height. Android-independent for regression testing.
+     static int[] bounds(int screenWidth, int screenHeight, float density, int statusBarHeight) {
+@@ -11,10 +12,12 @@
+             throw new IllegalArgumentException("DISPLAY_METRICS_INVALID");
+         }
+         int margin = Math.round(16f * density);
+-        int width = Math.min(Math.round(328f * density), screenWidth - 2 * margin);
+-        int height = Math.round(48f * density);
++        // One third of rc26's actual width, including narrow-screen clamping.
++        int oldWidth = Math.min(Math.round(328f * density), screenWidth - 2 * margin);
++        int width = Math.round(oldWidth / 3f);
++        int height = Math.round(26f * density);
+         int y = Math.max(statusBarHeight, Math.round(40f * density)) + Math.round(8f * density);
+-        if (width < Math.round(80f * density) || y + height + margin > screenHeight) {
++        if (width < Math.round(64f * density) || y + height + margin > screenHeight) {
+             throw new IllegalArgumentException("DISPLAY_TOO_SMALL");
+         }
+         return new int[]{(screenWidth - width) / 2, y, width, height};
+--- rc26/src/org/localledger/module/CapsuleMain.java
++++ rc27/src/org/localledger/module/CapsuleMain.java
+@@ -138,7 +138,7 @@
+             phase = "DRAW_BUFFER";
+             // Raw transaction fields never enter this process or its Canvas buffer.
+             Canvas canvas = surface.lockCanvas(null);
+-            try { paint(canvas, CapsuleNotice.title(args[0]), CapsuleNotice.subtitle(args[0]),
++            try { paint(canvas, CapsuleNotice.title(args[0]),
+                     box[2], box[3], metrics.density); }
+             finally { surface.unlockCanvasAndPost(canvas); }
+             phase = "SURFACE_COMMIT";
+@@ -146,6 +146,18 @@
+                 throw new IllegalStateException("NO_BUFFER_COMMIT");
+             }
+             if (error.get() != null) throw new IllegalStateException("BUFFER_COMMIT_FAILED", error.get());
++            // Arm before post-commit Binder checks and result I/O: neither may extend the dwell.
++            final long expiry = SystemClock.elapsedRealtime() + CapsuleLayout.DISPLAY_MILLIS;
++            Thread dwellTimer = new Thread(() -> {
++                long remaining;
++                while ((remaining = expiry - SystemClock.elapsedRealtime()) > 0L) {
++                    try { Thread.sleep(remaining); } catch (InterruptedException ignored) { }
++                }
++                android.os.Process.killProcess(android.os.Process.myPid());
++                Runtime.getRuntime().halt(0);
++            }, "localledger-capsule-dwell");
++            dwellTimer.setDaemon(true);
++            dwellTimer.start();
+             if (!gate.allowed() || display.getRotation() != rotation) {
+                 cleanup();
+                 write("SKIPPED SCREEN_SESSION_CHANGED");
+@@ -154,7 +166,6 @@
+             write("SHOWN ROOT_SURFACE_BUFFER_COMMITTED");
+             phase = "DWELL";
+             Handler handler = new Handler(Looper.myLooper());
+-            final long expiry = SystemClock.elapsedRealtime() + 6000L;
+             handler.post(new Runnable() {
+                 public void run() {
+                     try {
+@@ -170,23 +181,17 @@
+         } catch (Throwable failure) { fail(failure); }
+     }
+ 
+-    private static void paint(Canvas canvas, String amount, String label, int width, int height,
+-                              float density) {
++    private static void paint(Canvas canvas, String title, int width, int height, float density) {
+         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+         paint.setColor(0xF0222428);
+         canvas.drawRoundRect(new RectF(0f, 0f, width, height), height / 2f, height / 2f, paint);
+-        float pad = 16f * density;
++        float pad = 8f * density;
+         paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+-        paint.setTextSize(17f * density);
++        paint.setTextSize(12f * density);
+         paint.setColor(Color.WHITE);
+-        amount = fit(paint, amount, width * 0.48f);
+-        baseline(canvas, amount, pad, height, paint);
+-        float x = pad + paint.measureText(amount) + 10f * density;
+-        paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+-        paint.setTextSize(13f * density);
+-        paint.setColor(0xFFC8C8D0);
+-        baseline(canvas, fit(paint, label, width - pad - x), x, height, paint);
++        title = fit(paint, title, width - 2f * pad);
++        baseline(canvas, title, (width - paint.measureText(title)) / 2f, height, paint);
+     }
+ 
+     private static void baseline(Canvas canvas, String text, float x, int height, Paint paint) {
+--- rc26/src/org/localledger/module/RootMain.java
++++ rc27/src/org/localledger/module/RootMain.java
+@@ -24,7 +24,7 @@
+ 
+ /** Root app_process entry; no APK, server, network, input injection, or private payment data. */
+ public final class RootMain {
+-    public static final String VERSION = "1.0.0-rc26";
++    public static final String VERSION = "1.0.0-rc27";
+     private static final String MODULE = "/data/adb/modules/localledger_autobook";
+     private final File dir;
+     private final Channel[] channels = {new Channel(), new Channel()};
+--- rc26/tests/CapsuleRuntimeTest.java
++++ rc27/tests/CapsuleRuntimeTest.java
+@@ -105,12 +105,13 @@
+         int[] portrait = CapsuleLayout.bounds(1240, 2772, 3f, 110);
+         check(portrait[0] >= 48, "side margin retained");
+         check(portrait[1] >= 134, "camera/status area avoided");
+-        check(portrait[2] <= 1144, "width fits portrait display");
+-        check(portrait[3] == 144, "bounded capsule height");
++        check(portrait[2] == 328, "portrait width is one third of rc26 width");
++        check(portrait[3] == 78, "compact capsule height");
++        check(CapsuleLayout.DISPLAY_MILLIS == 2000L, "capsule display duration is two seconds");
+         check(portrait[0] * 2 + portrait[2] == 1240, "horizontally centered");
+         int[] landscape = CapsuleLayout.bounds(2772, 1240, 3f, 110);
+         check(landscape[1] + landscape[3] < 1240, "landscape fits display");
+-        check(landscape[2] == 984, "wide display capsule width capped");
++        check(landscape[2] == 328, "landscape width is one third of rc26 width");
+         int[][] invalid = {{100,2772,110}, {1240,100,110}, {1240,2772,-1}, {1240,200,110}};
+         for (int[] input : invalid) {
+             boolean rejected = false;
+--- /dev/null
++++ rc27/tests/capsule_compact_test.py
+@@ -0,0 +1,40 @@
++#!/usr/bin/env python3
++"""Compact UI source constraints and actual dwell-body host fault injection; no device rendering."""
++from pathlib import Path
++import subprocess, tempfile
++ROOT = Path(__file__).resolve().parents[1]
++source = (ROOT/'src/org/localledger/module/CapsuleMain.java').read_text()
++layout = (ROOT/'src/org/localledger/module/CapsuleLayout.java').read_text()
++css = (ROOT/'module/webroot/style.css').read_text()
++html = (ROOT/'module/webroot/index.html').read_text()
++checks = 0
++def check(value, label):
++ global checks
++ checks += 1
++ assert value, label
++check('Math.round(oldWidth / 3f)' in layout, 'width is one third of actual prior width')
++check('Math.round(26f * density)' in layout, 'height is compact 26dp')
++check('DISPLAY_MILLIS = 2000L' in layout, 'display is two seconds')
++check('paint.setTextSize(12f * density)' in source, 'compact text size')
++check('(width - paint.measureText(title)) / 2f' in source, 'title is centered')
++check('CapsuleNotice.subtitle(args[0])' not in source, 'secondary line is not rendered')
++start = source.index('Thread dwellTimer = new Thread(() -> {') + len('Thread dwellTimer = new Thread(() -> {')
++end = source.index('}, "localledger-capsule-dwell");', start)
++body = source[start:end]
++check(all(x not in body for x in ('write(', 'cleanup(', 'gate.', 'synchronized')), 'deadline has no Binder, file or layer locks')
++armed = source.index('dwellTimer.start();')
++check(armed < source.index('if (!gate.allowed()', armed) < source.index('write("SHOWN', armed), 'deadline armed before post-commit Binder and result I/O')
++check('--bg:#fff;' in css and 'color-scheme:only light' in css, 'pure white page')
++check('@media(prefers-color-scheme:dark)' not in css, 'dark theme cannot override white')
++check('<meta name="theme-color" content="#ffffff">' in html, 'white theme hint')
++with tempfile.TemporaryDirectory(prefix='capsule-dwell-') as td:
++ p = Path(td); stub = p/'android/os/Process.java'; stub.parent.mkdir(parents=True)
++ stub.write_text('package android.os; public final class Process { public static int myPid(){return 1;} public static void killProcess(int pid){Runtime.getRuntime().halt(73);} }')
++ clock = p/'SystemClock.java'
++ clock.write_text('public final class SystemClock { public static long elapsedRealtime(){return System.nanoTime()/1000000L;} }')
++ harness = p/'DwellHarness.java'
++ harness.write_text('public class DwellHarness { public static void main(String[] a) throws Exception { final long expiry = SystemClock.elapsedRealtime()+80L; Thread dwellTimer=new Thread(() -> {' + body + '}); dwellTimer.setDaemon(true); dwellTimer.start(); synchronized(DwellHarness.class){Thread.sleep(10000L);} } }')
++ subprocess.run(['javac','--release','8','-d',td,str(stub),str(clock),str(harness)],check=True)
++ result = subprocess.run(['java','-cp',td,'DwellHarness'],timeout=3)
++ check(result.returncode == 73, 'actual dwell body terminates despite blocked main thread (scaled host timing)')
++print('Capsule compact checks:',checks,'passed (host stub, no device visibility/timing claim)')
+--- rc26/tests/capsule_isolation_test.py
++++ rc27/tests/capsule_isolation_test.py
+@@ -13,7 +13,7 @@
+     assert value, label
+ 
+ check('args.length != 2' in source and 'CapsuleNotice.valid(args[0])' in source, 'renderer input whitelist')
+-check('CapsuleNotice.title(args[0])' in source and 'CapsuleNotice.subtitle(args[0])' in source, 'fixed Canvas fields')
++check('CapsuleNotice.title(args[0])' in source and 'paint(canvas, CapsuleNotice.title(args[0])' in source, 'fixed Canvas short title')
+ check('verdictWritten.compareAndSet(false, true)' in source, 'terminal result written at most once')
+ check('private static synchronized void write' not in source, 'result path does not hold class monitor')
+ check('"org.localledger.module.CapsuleMain", mode, result.getAbsolutePath()' in notifier, 'child receives no transaction text')
+--- rc26/tests/run-tests.sh
++++ rc27/tests/run-tests.sh
+@@ -56,6 +56,7 @@
+   python3 "$TEST/control_status_test.py"
+   python3 "$TEST/control_notify_test.py"
+   python3 "$TEST/capsule_isolation_test.py"
++  python3 "$TEST/capsule_compact_test.py"
+ fi
+ # Runs the real app.js validators in a stub DOM; needs node, skipped on a bare JDK host.
+ if command -v node >/dev/null 2>&1; then
+--- rc26/tests/webui_contract_test.js
++++ rc27/tests/webui_contract_test.js
+@@ -82,7 +82,15 @@
+ 
+ const api = sandbox.__localledgerContract;
+ assert(api && typeof api.validateStatus === 'function', 'app.js must expose its contract validators');
+-assert(api.version === sandbox.__localledgerContract.version, 'contract version must be stable');
++const packageVersion = (fs.readFileSync(path.join(root, 'module', 'module.prop'), 'utf8').match(/^version=(.+)$/m) || [])[1];
++const rootVersion = (fs.readFileSync(path.join(root, 'src', 'org', 'localledger', 'module', 'RootMain.java'), 'utf8').match(/VERSION\s*=\s*"([^"]+)"/) || [])[1];
++assert(packageVersion && rootVersion && api.version === packageVersion && api.version === rootVersion,
++  'package, WebUI and backend versions must all match');
++const layout = fs.readFileSync(path.join(root, 'src', 'org', 'localledger', 'module', 'CapsuleLayout.java'), 'utf8');
++assert(layout.includes('DISPLAY_MILLIS = 2000L') && layout.includes('oldWidth / 3f'),
++  'rc27 uses one-third width and two-second dwell');
++const theme = fs.readFileSync(path.join(root, 'module', 'webroot', 'style.css'), 'utf8');
++assert(theme.includes('--bg:#fff') && theme.includes('color-scheme:only light'), 'WebUI remains white in dark-mode devices');
+ 
+ // The duplicate definition that shipped in rc5 silently shadowed the first one.
+ const definitions = source.match(/function validateStatus\s*\(/g) || [];

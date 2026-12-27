@@ -1,0 +1,81 @@
+PaymentParserTest: 1003 passed, 0 failed
+PaymentParserNewFormatsTest: 165 passed, 0 failed
+PaymentParserPendingTransferTest: 239 passed, 0 failed
+PaymentParserPromotionTest: 685 passed, 0 failed
+ScreenCollector assertions: 22
+SafeCollector assertions: 26
+Core assertions: 18
+DiagnosticCodes assertions: 5
+PASS tolerates escaped quotes and commas
+PASS reads amount
+PASS backend is file
+PASS first add inserts
+PASS same page is not recorded twice
+PASS second page inserts
+PASS newest entry first
+PASS channel serialized
+PASS auto-confirmed entry
+PASS duplicate signature still stores a row
+PASS duplicate signature asks for review
+PASS old duplicate is confirmed
+PASS order id inserts
+PASS same order id is rejected across pages
+PASS review result stored
+PASS review result is pending
+PASS confirm pending row
+PASS confirm is idempotent
+PASS confirm unknown id is false
+PASS delete existing row
+PASS delete is idempotent
+PASS deleted row hidden from entries
+PASS deleted page cannot be re-added
+PASS session meta persisted
+PASS active page persisted
+PASS clearSession wipes meta
+PASS export returns count
+PASS export formats money
+PASS export includes merchant
+PASS reopen keeps records
+PASS zero amount rejected
+FileLedgerStoreTest: 31 assertions passed
+PASS three cards produce three results, got 3
+PASS each card keeps its own amount
+PASS each card keeps its clock stamp
+PASS utility bill uses the billing company
+PASS utility bill with a named company books automatically
+PASS bank notice without a merchant stays pending instead of inventing one
+PASS discount line does not override the paid amount
+PASS single card without a second stamp still parses
+PASS WeChat still rejects 交易成功
+PASS refund card is dropped without killing the other card
+PASS stampless page parses as before
+PASS all three cards are stored, got 3
+PASS utility bill is visible in the ledger
+PASS rescanning the same screen stores nothing, got 0
+PASS a newly arrived card is appended
+PASS only the new card is stored, got 1
+PASS 拼多多 list yields four entries, got 4
+PASS first 拼多多 card keeps amount and stamp
+PASS 拼多多 card uses the platform merchant
+PASS 拼多多 card with a named merchant books automatically
+PASS the 回顾11月支出 summary row is never booked
+AlipayServiceCardsTest: 21 of 21 passed
+AlipaySuccessPageTest: 12 of 12 passed
+NotifyTextTest: 23 assertions passed
+TransferPagesTest: 22 of 22 passed
+CapsuleRuntimeTest: 24 assertions passed
+PASS falls back when SQLite cannot load
+PASS fallback uses the file backend
+PASS fallback records an entry
+PASS fallback returns entries
+PASS fallback exports CSV
+StoresTest: 5 assertions passed
+Control status read-only tests: 2 passed
+Control notifytest regression: 3 scenarios passed
+WebUI contract tests: 66 checks passed
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+android.jar: <workspace>
+d8: <workspace>
+BUILT /tmp/ll-rc25-release-2hhh99st/dist/LocalLedger-PureModule-v1.0.0-rc25.zip
+SHA256 96d70ae839cf1283828a20ec6ef7b86b51af503b8437d2c20f98489bf3074a43

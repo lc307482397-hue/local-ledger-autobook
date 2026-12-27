@@ -1,0 +1,83 @@
+LocalLedger 1.0.0-rc30 发布验证记录
+=====================================
+日期：2026-12-03
+版本：1.0.0-rc30 / versionCode 129
+基线：LocalLedger-rc29-src
+
+一、本版变更
+------------
+1. 微信「待 X 确认收款」转账由“待确认候选”改为直接入账：
+   - 解析结果 review=false，reason=“转账已发出，按支出记账”；
+   - 账本 status=1（已确认），计入当月支出；
+   - 通知来源（notification=true）仍保持 review=true，防止伪装通知自动入账。
+2. 三分钟内容去重（SQLite 与 JSONL 两个后端一致）：
+   - 同一渠道 + 同一类型（付款/转账）+ 同一商户/收款人 + 同一金额，
+     且 created >= 本次写入时间 - 180000ms，直接跳过，不插入任何行；
+   - 命中后返回 0，RootMain 标记 DUPLICATE_SKIPPED，不弹胶囊；
+   - 已删除的墓碑记录（status<0）不参与去重；
+   - 原“两分钟同签名转待确认”规则删除。
+3. SQLite 新增 entries_dedup(cents,merchant,created) 索引；
+   表结构与 JSONL 字段不变，覆盖安装无迁移。
+
+二、构建
+--------
+android.jar: /opt/android-sdk/platforms/android-34/android.jar
+d8:          /opt/android-sdk/build-tools/34.0.0/d8
+module zip:  LocalLedger-PureModule-v1.0.0-rc30.zip (81K)
+SHA256:      536dc2b65521f4241715f05ef9491dd82b462911db89107f250661e39280fb20
+source zip:  LocalLedger-PureModule-v1.0.0-rc30-source.zip（不含 ledger.jar）
+
+三、DEX 校验（UTF-8 字节计数）
+------------------------------
+"1.0.0-rc30"                                  1
+"1.0.0-rc29"                                  0
+"转账已发出，按支出记账"                       1
+"两分钟内有相同交易"                           0
+"created>=? AND cents=? AND merchant=?"        1
+"entries_dedup"                               1
+
+四、离线回归（2467 项，0 失败）
+------------------------------
+PaymentParserTest                      1003 passed
+PaymentParserNewFormatsTest             165 passed
+PaymentParserPendingTransferTest        239 passed
+PaymentParserPromotionTest              685 passed
+ScreenCollectorTest                      22 passed
+SafeCollectorTest                        26 passed
+CoreTest                                 18 passed
+DiagnosticCodesTest                       5 passed
+FileLedgerStoreTest                      34 passed
+AlipayServiceCardsTest                   21 passed
+AlipaySuccessPageTest                    12 passed
+NotifyTextTest                           23 passed
+TransferPagesTest                        22 passed
+CapsuleRuntimeTest                       82 passed
+StoresTest                                5 passed
+control_status_test.py                    2 passed
+control_notify_test.py                    4 scenarios passed
+capsule_isolation_test.py                10 passed
+capsule_compact_test.py                  14 passed
+webui_contract_test.js                   75 checks passed
+
+新增/更新的关键断言：
+- 微信待确认转账：!review、KIND_TRANSFER、reason 为“转账已发出，按支出记账”；
+  通知来源仍 review=true；
+- 同商户同金额 2 秒、179 秒内均返回 0，不产生候选；
+- 不同金额、不同收款人、不同渠道、180 秒后均正常插入；
+- 已删除记录不影响后续新页面的同内容记录；
+- WebUI/后端/module.prop 三方版本均为 1.0.0-rc30。
+
+五、未覆盖项
+------------
+- 未在目标手机重装实测；SQLite 分支只通过 API34 编译，未在真机触发 UPDATE/查询。
+- 历史“待确认”的旧微信转账不会被自动改写，需用户在待确认页手动确认。
+
+六、真机验收步骤
+----------------
+1. 覆盖安装 rc30，保留 /data/adb/localledger。
+2. WebUI 右上角显示 1.0.0-rc30。
+3. 微信转账一笔（页面显示“待 X 确认收款”）：
+   账本页直接出现已确认的转账记录，待确认页无该笔。
+4. 同一商户同金额连续触发两次扫描或切页返回：
+   3 分钟内账本只保留一条，且不弹第二枚胶囊。
+5. 超过 3 分钟后再付同商户同金额：应新增一条。

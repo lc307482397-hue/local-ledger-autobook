@@ -1,0 +1,78 @@
+LocalLedger 1.0.0-rc39 发布验证记录
+=====================================
+日期：2026-12-11
+版本：1.0.0-rc39 / versionCode 138
+基线：LocalLedger-rc38-src
+
+一、本版范围
+------------
+仅改 WebUI 的月份选择器与月份标签；未改 PaymentParser、账本、胶囊、
+Root 守护进程、service.sh 与配套 App。
+
+二、本版变更
+------------
+1. 月份弹窗重做（module/webroot/index.html + style.css）：
+   - 居中白卡 306px、30px 圆角；
+   - 标题「选择汇总月份」、说明「只统计该月已确认支出」；
+   - 年/月两条滚轮放入 132px 高浅绿窗口，只露 3 行（行高 44px）；
+   - 选中项放大加粗：年 31px、月 40px；上下项 64% 透明度；
+   - 单位「年」「月」置于滚轮右侧；
+   - 底部：清除（左）、取消 + 确定胶囊（右）；
+   - 遮罩 rgba(13,26,20,.34) + 6px 模糊。
+2. 打开定位（app.js）：
+   dialog 未显示时设置 scrollTop 不生效，改为 showModal() 后下一帧
+   居中到当前年月，避免从 2000 年开始。
+3. 修复月份标签（app.js）：
+   updateMonthLabel / openMonthPicker 的正则原为 /^(\\d{4,})-(\\d{2})$/，
+   多转义一层导致永不匹配；改为 /^(\d{4,})-(\d{2})$/ 后，
+   选择 2026-11 会显示「2026年11月」。
+4. 测试更新：
+   webui_contract_test.js 的遮罩断言由 blur(12px) 改为 blur(6px)，
+   并新增副标题 / 单位标签断言（82 checks）。
+
+三、交互实测（Chromium，390x844，DPR 2）
+----------------------------------------
+- 打开弹窗：dialog.open=true，年滚轮 scrollTop=1144（2026 居中），
+  月滚轮 scrollTop=484（12 月居中）；
+- 月滚轮滚到 11 月：aria-selected 仅「11」，确定后 input=2026-11，
+  顶部标签=「2026年11月」；
+- 再次打开：月滚轮 scrollTop=440（11 月），定位正确；
+- 点清除：input=""，标签=「选择月份」；
+- 控制台无 pageerror。
+
+四、回归
+--------
+PaymentParserTest                 1003 passed
+PaymentParserNewFormatsTest        168 passed
+PaymentParserPendingTransferTest   239 passed
+PaymentParserPromotionTest         685 passed
+ScreenCollector                     23 assertions
+SafeCollector                       26 assertions
+Core                                43 assertions
+DiagnosticCodes                      5 assertions
+FileLedgerStoreTest                 34 assertions
+AlipayServiceCardsTest              24 passed
+AlipaySuccessPageTest               12 passed
+NotifyTextTest                      23 assertions
+TransferPagesTest                   22 passed
+CapsuleRuntimeTest                  82 assertions
+StoresTest                           5 assertions
+Control status read-only             2 passed
+Service supervisor lifecycle     contract passed
+Control notifytest regression        4 scenarios
+Capsule isolation                   10 passed
+Capsule compact                     14 passed
+WebUI contract                      82 checks
+合计 2506 项，0 失败。
+
+五、构建
+--------
+android.jar: /opt/android-sdk/platforms/android-34/android.jar
+d8:          /opt/android-sdk/build-tools/34.0.0/d8
+module zip:  LocalLedger-PureModule-v1.0.0-rc39.zip
+SHA256:      9f73b5ad0b2bab0e25a5d4b5dd3b76dbcaa55b98fe7bbf5026a8c66bd702e8c2
+
+六、验证边界
+------------
+离线回归、API34 编译、D8 min-api34 构建、Chromium 真实 WebUI 交互均已通过；
+未在目标手机的管理器 WebView 中实测滚轮手感与字体渲染。

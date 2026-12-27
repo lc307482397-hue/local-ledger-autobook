@@ -1,0 +1,70 @@
+LocalLedger 1.0.0-rc31 发布验证记录
+=====================================
+日期：2026-12-03
+版本：1.0.0-rc31 / versionCode 130
+基线：LocalLedger-rc30-src
+
+一、本版变更（只改识别时序）
+---------------------------
+1. RootMain 主循环：
+   - 原：每轮固定 SystemClock.sleep(600)，事件在睡眠中只能等下一轮；
+   - 新：synchronized(guard).wait(400)，无障碍事件回调 guard.notifyAll() 立即唤醒；
+   - 事件到达后通常在一轮扫描内开始读取，不再被固定睡眠拖住。
+2. SessionGate 稳定窗口：800ms -> 400ms；仍要求同一页面指纹连续两次采样。
+   - 350ms 的第二次采样仍判为未稳定（新增回归断言）；
+   - 400ms 时返回页面键。
+3. AccessibilityServiceInfo.notificationTimeout：350ms -> 200ms。
+4. status.json 写入节流：每 1000ms 最多一次 fsync；退出/异常用 force 立即落盘。
+   - 减少每轮循环的磁盘同步占用，扫描节奏更稳定。
+
+二、预期效果
+------------
+成功页出现到写入账本：由约 1.1-1.7s 缩短到约 0.5-0.9s（受设备、页面和事件合并影响）。
+胶囊显示仍取决于 app_process 子进程冷启动与 SurfaceControl 首帧，不在本版优化范围。
+稳定判定保留两次采样，因此不会为了快而把半绘制页面入账。
+
+三、构建
+--------
+android.jar: /opt/android-sdk/platforms/android-34/android.jar
+d8:          /opt/android-sdk/build-tools/34.0.0/d8
+module zip:  LocalLedger-PureModule-v1.0.0-rc31.zip
+SHA256:      dd66b4f39804ca75dfada7f70eae184b8a5462e8556db29341465671f78124d9
+source zip:  LocalLedger-PureModule-v1.0.0-rc31-source.zip（不含 ledger.jar）
+
+四、离线回归（2470 项，0 失败）
+------------------------------
+PaymentParserTest                      1003 passed
+PaymentParserNewFormatsTest             165 passed
+PaymentParserPendingTransferTest        239 passed
+PaymentParserPromotionTest              685 passed
+ScreenCollectorTest                      22 passed
+SafeCollectorTest                        26 passed
+CoreTest                                 21 passed（新增 3 项稳定窗口断言）
+DiagnosticCodesTest                       5 passed
+FileLedgerStoreTest                      34 passed
+AlipayServiceCardsTest                   21 passed
+AlipaySuccessPageTest                    12 passed
+NotifyTextTest                           23 passed
+TransferPagesTest                        22 passed
+CapsuleRuntimeTest                       82 passed
+StoresTest                                5 passed
+control_status_test.py                    2 passed
+control_notify_test.py                    4 scenarios passed
+capsule_isolation_test.py                10 passed
+capsule_compact_test.py                  14 passed
+webui_contract_test.js                   75 checks passed
+
+五、未覆盖项
+------------
+- 未在目标手机测量实际端到端耗时；0.5-0.9s 为按轮询/采样窗口推算的预期区间。
+- 未改动解析规则、三分钟去重、账本结构与胶囊渲染。
+- 历史“待确认”的微信转账仍不会被自动改写。
+
+六、真机验收
+------------
+1. 覆盖安装 rc31，保留 /data/adb/localledger；WebUI 右上角显示 1.0.0-rc31。
+2. 付款后观察账本新增时间；振动应紧随写入，胶囊随后出现。
+3. 若仍偏慢，在模块页诊断查看：
+   - eventAt 与 scanAt 的差值：反映事件送达/唤醒是否及时；
+   - channel.nodes 与 stage：反映采集是否遍历过多节点或被拦截。
+4. 回归确认：同一商户同金额 3 分钟内仍只记一条；微信待确认转账仍直接记支出。

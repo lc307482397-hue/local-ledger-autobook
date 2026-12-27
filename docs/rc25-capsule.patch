@@ -1,0 +1,971 @@
+--- rc24/build.py
++++ rc25/build.py
+@@ -19,7 +19,7 @@
+ BUILD = ROOT / '.build'
+ OUT = ROOT / 'dist'
+ MOD = ROOT / 'module'
+-VERSION = '1.0.0-rc24'
++VERSION = '1.0.0-rc25'
+ MIN_API = 34
+ 
+ SOURCES = [
+@@ -37,6 +37,8 @@
+     'src/org/localledger/module/Stores.java',
+     'src/org/localledger/module/Notifier.java',
+     'src/org/localledger/module/CapsuleMain.java',
++    'src/org/localledger/module/HeadlessFonts.java',
++    'src/org/localledger/module/CapsuleProtocol.java',
+     'src/org/localledger/autobook/NotifyText.java',
+     'src/org/localledger/module/RootMain.java',
+ ]
+@@ -150,7 +152,10 @@
+     payload = MOD / 'ledger.jar'
+     with zipfile.ZipFile(payload, 'w', zipfile.ZIP_DEFLATED) as archive:
+         for item in dex_files:
+-            archive.write(item, item.name)
++            info = zipfile.ZipInfo(item.name, (2026, 12, 2, 0, 0, 0))
++            info.compress_type = zipfile.ZIP_DEFLATED
++            info.external_attr = 0o100644 << 16
++            archive.writestr(info, item.read_bytes())
+     if payload.stat().st_size <= 0:
+         fail('ledger.jar is empty')
+ 
+--- rc24/build_source.py
++++ rc25/build_source.py
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env python3
+ import pathlib, zipfile
+ root = pathlib.Path(__file__).resolve().parent
+-out = root / 'dist' / 'LocalLedger-PureModule-v1.0.0-rc24-source.zip'
++out = root / 'dist' / 'LocalLedger-PureModule-v1.0.0-rc25-source.zip'
+ out.parent.mkdir(parents=True, exist_ok=True)
+ allowed = ('README.md', 'build.py', 'build_source.py', 'src/', 'module/', 'tests/', 'docs/')
+ exclude = {'module/ledger.jar'}
+--- rc24/module/control.sh
++++ rc25/module/control.sh
+@@ -121,7 +121,7 @@
+     done
+     if kill -0 "$PROBE_PID" 2>/dev/null; then
+       kill "$PROBE_PID" 2>/dev/null
+-      printf '{"ok":true,"slow":true,"notify":{"state":"CAPSULE_ONLY","live":"TIMEOUT","liveDetail":"测试超时，胶囊可能仍在显示","toast":"DISABLED","toastDetail":"","buzz":"VIBRATED","liveFailures":0,"liveOff":false}}\n'
++      printf '{"ok":true,"slow":true,"notify":{"state":"CAPSULE_ONLY","live":"TIMEOUT","liveDetail":"自检超时，未确认显示结果","toast":"DISABLED","toastDetail":"","buzz":"UNKNOWN","liveFailures":0,"liveOff":false}}\n'
+     elif [ -s "$PROBE" ]; then
+       cat "$PROBE"
+     else
+--- rc24/module/customize.sh
++++ rc25/module/customize.sh
+@@ -1,6 +1,6 @@
+ #!/system/bin/sh
+ SKIPUNZIP=0
+-ui_print 'LocalLedger 纯模块记账 1.0.0-rc24'
++ui_print 'LocalLedger 纯模块记账 1.0.0-rc25'
+ [ "$BOOTMODE" = true ] || abort '仅支持Android管理器安装，不支持Recovery'
+ API_LEVEL=${API:-$(getprop ro.build.version.sdk)}
+ [ "$API_LEVEL" -ge 34 ] 2>/dev/null || abort '仅支持Android14 / API34及以上（FLAG_NOT_ACCESSIBILITY_TOOL）'
+--- rc24/module/module.prop
++++ rc25/module/module.prop
+@@ -1,6 +1,6 @@
+ id=localledger_autobook
+ name=LocalLedger · 本地自动记账（纯模块）
+-version=1.0.0-rc24
+-versionCode=123
++version=1.0.0-rc25
++versionCode=124
+ author=LocalLedger contributors
+ description=API34+ root-only read-only foreground success-page collector, local ledger and WebUI. No APK, network, payment actions, accessibility toggles, or old app database access.
+--- rc24/module/webroot/app.js
++++ rc25/module/webroot/app.js
+@@ -1,7 +1,7 @@
+ 'use strict';
+ 
+ (() => {
+-  const VERSION = '1.0.0-rc24';
++  const VERSION = '1.0.0-rc25';
+   const CONTROL = 'sh /data/adb/modules/localledger_autobook/control.sh ';
+   const FIXED = Object.freeze({
+     status: CONTROL + 'status', start: CONTROL + 'start', stop: CONTROL + 'stop',
+@@ -407,12 +407,12 @@
+     READY: '胶囊已就绪，等待记账',
+     NOT_ATTACHED: '未接入（daemon 未运行）',
+     NO_WINDOW_MANAGER: '无窗口服务，无法显示胶囊',
+-    SHOWN: '已显示（屏幕顶部沉浸式胶囊）',
++    SHOWN: '胶囊已显示首帧（请目视确认屏幕顶部）',
+     FAILED: '显示失败',
+     // rc24 breaker: three consecutive failures stop the attempts so a payment never pays the
+     // fork cost again. The test button resets it.
+     GAVE_UP: '连续失败已暂停尝试',
+-    TIMEOUT: '测试超时（胶囊可能仍在显示）',
++    TIMEOUT: '等待胶囊首帧超时',
+     NO_OUTPUT: '测试进程未返回结果',
+     // Legacy tokens kept so an older status snapshot still renders without a schema break.
+     API_BELOW_36: '系统流体云不可用（已改用自绘胶囊）',
+@@ -440,7 +440,7 @@
+       : ` · 屏幕提示${TOAST_TEXT[notice.toast]}${notice.toast === 'FAILED' && typeof notice.toastDetail === 'string' && notice.toastDetail ? `（${notice.toastDetail.slice(0, 24)}）` : ''}`;
+     const buzz = notice.buzz === 'VIBRATED' ? ' · 已振动' : '';
+     const live = LIVE_TEXT[notice.live]
+-      ? ` · ${LIVE_TEXT[notice.live]}${notice.live === 'FAILED' || notice.live === 'GAVE_UP' || notice.live === 'CHECK_FAILED' || notice.live === 'POST_FAILED' || notice.live === 'NO_WINDOW_MANAGER'
++      ? ` · ${LIVE_TEXT[notice.live]}${notice.live === 'FAILED' || notice.live === 'TIMEOUT' || notice.live === 'GAVE_UP' || notice.live === 'CHECK_FAILED' || notice.live === 'POST_FAILED' || notice.live === 'NO_WINDOW_MANAGER'
+           ? `（${String(notice.liveDetail || '').slice(0, 120)}）` : ''}`
+       : '';
+     return `${label}${detail}${at}${toast}${buzz}${live}`;
+@@ -786,7 +786,7 @@
+       result.bootstrap.state === 'PASSED' ? '' : 'warning');
+   }));
+   $('notifytest').addEventListener('click', () => guarded(async () => {
+-    notice('正在显示测试胶囊，约 2 秒后返回结果，请看屏幕顶部状态栏…');
++    notice('正在启动测试胶囊，最多约 8 秒返回，请看屏幕顶部、状态栏下方…');
+     const result = await execCommand('notifytest');
+     if (!ownObject(result.notify)) throw new UIError('schema', 'notify');
+     const report = result.notify;
+@@ -795,12 +795,14 @@
+     // control.sh gives the probe 8s and reports `slow` when it had to stop waiting, so a wedged
+     // child never leaves the page spinning.
+     const hint = visible
+-      ? '屏幕顶部的沉浸式胶囊应已出现，约 6 秒后自动收起。通知栏不会再有记账通知。'
++      ? '绘制线程已完成首帧，请目视确认屏幕顶部、状态栏下方；约 6 秒自动收起。首帧不代表系统一定允许看见，通知栏不会新增通知。'
+       : result.slow === true
+-        ? '命令超过 8 秒未返回，已主动结束等待（页面不会卡住）。胶囊可能仍在显示，请抬头看一眼屏幕顶部。'
++        ? '自检超过 8 秒未完成，已结束等待；没有确认显示，也不能确认振动成功。'
+         : report.live === 'GAVE_UP'
+-          ? '已连续 3 次失败并暂停自动尝试，避免每次记账都多等一下。这次测试已重置计数，可再点一次。'
+-          : '胶囊未能显示；请把诊断行里「胶囊显示失败」括号中的异常名发我，我按异常精准兜底。';
++          ? '该进程已连续 3 次失败并暂停尝试；修复原因后重新启用采集可重置常驻进程计数。'
++          : report.live === 'TIMEOUT'
++            ? '等待首帧超时，未计入连续失败熔断；请复制上方诊断，无需再付款。'
++            : '胶囊未能显示；请复制诊断中的失败阶段和异常，无需再付款。';
+     notice(`测试胶囊：${text}。${hint}`, visible ? '' : 'warning');
+   }));
+   $('confirm-cancel').addEventListener('click', () => $('confirm-dialog').close());
+--- rc24/module/webroot/index.html
++++ rc25/module/webroot/index.html
+@@ -54,7 +54,7 @@
+         <button id="pending-more" class="button secondary more" type="button" hidden>显示更多</button>
+       </section>
+       <section id="panel-module" role="tabpanel" aria-labelledby="tab-module" hidden>
+-        <div class="section-heading"><h2>模块控制</h2><span class="eyebrow">1.0.0-rc24</span></div>
++        <div class="section-heading"><h2>模块控制</h2><span class="eyebrow">1.0.0-rc25</span></div>
+         <section class="card"><div class="card-heading"><h3>自动记账</h3><span id="run-state" class="pill">未连接</span></div><p class="muted">启用会开启自动启动并立即启动；停用会关闭自动启动并停止，不删除账本。</p><dl class="facts"><div><dt>自动启动</dt><dd id="enabled-state">—</dd></div><div><dt>运行状态</dt><dd id="running-state">—</dd></div><div><dt>系统要求</dt><dd>Android 14 / API 34+</dd></div></dl><p id="sdk-warning" class="notice warning" hidden>当前系统低于 API 34，已禁用启动。请使用 Android 14 或更高版本。</p><div class="button-row"><button id="start" class="button primary" type="button" data-connected disabled>启用并启动</button><button id="stop" class="button secondary" type="button" data-connected disabled>停用并停止</button></div></section>
+         <section class="card"><div class="card-heading"><h3>连接诊断</h3><button id="diagnose" class="text-button" type="button" data-connected disabled>刷新诊断</button></div><p class="muted">诊断为后端快照；缺失字段显示未知。自检只启动 Android 系统上下文，不扫描页面、不访问账本。</p><div class="button-row"><button id="bootcheck" class="button secondary" type="button" data-connected disabled>启动自检（不扫描页面）</button><button id="notifytest" class="button secondary" type="button" data-connected disabled>发送测试通知</button></div><dl id="diagnostic-facts" class="facts"><div><dt>桥接</dt><dd>未连接</dd></div></dl><div id="channel-stats" class="channel-stats"></div><div id="unmatched-page" class="unmatched-page" hidden></div></section>
+         <section class="card about"><h3>一份只留在本机的账本</h3><p>纯模块 WebUI，无独立 APK、无云端、无 CDN。模块标识：<code>localledger_autobook</code>。</p><p>不自动读取或导入旧 APK 的账本，也不会卸载、启动或修改旧 APK。迁移前，请先在旧应用里<strong>导出 CSV 并妥善保存旧账</strong>；旧数据不会自动出现在这里。</p><p>月汇总按设备本地时区计算，付款和转账都作为支出展示；以支付应用实际账单为准。界面未连接时不显示模拟数据。</p></section>
+--- rc24/src/org/localledger/module/CapsuleMain.java
++++ rc25/src/org/localledger/module/CapsuleMain.java
+@@ -19,34 +19,46 @@
+ import java.io.File;
+ import java.io.FileOutputStream;
+ import java.nio.charset.StandardCharsets;
+-import java.util.ArrayList;
+-import java.util.List;
+ 
+ /**
+- * Short-lived capsule renderer started by the daemon through `su 2000`.
+- *
+- * Android permission checks are uid + package based, not "root is omnipotent": uid 0 owns no
+- * package, so WindowManagerService can deny its SYSTEM_ALERT_WINDOW check. The shell uid (2000)
+- * is com.android.shell, which does hold that permission — and uiautomator proves a shell
+- * app_process can reach ActivityThread.systemMain(). So the daemon forks this entry point and
+- * lets it draw, while the root daemon keeps collecting.
+- *
+- * The verdict is written to a world-readable scratch file because the parent runs as root and
+- * the child as shell; the parent folds it into the status snapshot for the WebUI diagnosis.
+- *
+- * rc24 rewrote the view layer. rc23 got as far as a working window session and then died on
+- * `NullPointerException: Attempt to read from field 'int android.graphics.Typeface.mStyle' on a
+- * null object reference` — a TextView attaching with a null Typeface. Installing
+- * Typeface.sSystemFontMap by reflection did not take on this ROM, so this class no longer uses
+- * TextView, text styles, drawables or theme attributes at all: one custom View paints the pill
+- * with Canvas, and its font comes from Typeface.createFromFile(), which talks to the native font
+- * engine directly and never touches the static font map that ActivityThread normally fills.
++ * Isolated, short-lived shell-uid renderer. Headless app_process does not bind an
++ * Application, so framework font defaults are explicitly initialized before any View/Paint.
++ * Each request owns an atomic result file containing only bounded diagnostic information.
++ * SHOWN means the first Canvas frame completed, not a guarantee of compositor visibility.
+  */
+ public final class CapsuleMain {
+-    private static final String RESULT = "/data/local/tmp/localledger-capsule.txt";
++    private static String resultPath;
++    private static volatile String phase = "START";
++    private static volatile boolean firstFrame;
+     private static final long DWELL_MS = 6000L;
+ 
++    private static void fail(Throwable failure) {
++        while (failure instanceof java.lang.reflect.InvocationTargetException
++                && failure.getCause() != null) failure = failure.getCause();
++        write("FAILED " + phase + " " + failure.getClass().getSimpleName()
++                + " " + shortMessage(failure));
++        System.exit(1);
++    }
++
+     public static void main(String[] args) {
++        if (args.length != 4 || !args[3].matches(
++                "/data/local/tmp/localledger-capsule-[a-f0-9-]{36}\\.result")) {
++            System.exit(2);
++            return;
++        }
++        resultPath = args[3];
++        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
++            public void uncaughtException(Thread thread, Throwable failure) { fail(failure); }
++        });
++        Thread watchdog = new Thread(new Runnable() {
++            public void run() {
++                try { Thread.sleep(14000L); } catch (InterruptedException ignored) { return; }
++                phase = "LIFETIME_TIMEOUT";
++                fail(new IllegalStateException("RENDERER_TIMEOUT"));
++            }
++        }, "localledger-capsule-watchdog");
++        watchdog.setDaemon(true);
++        watchdog.start();
+         final String title = args.length > 0 ? args[0] : "";
+         final String body = args.length > 1 ? args[1] : "";
+         final String capsule = args.length > 2 ? args[2] : title;
+@@ -57,6 +69,11 @@
+             if (Looper.myLooper() == null) Looper.prepareMainLooper();
+         } catch (Throwable ignored) { }
+         try {
++            // createFromFile/Canvas still need the system fallback and DEFAULT/sDefaults.
++            // Use the framework initializer, not direct writes to final Typeface fields.
++            phase = "FONT_INIT";
++            HeadlessFonts.initialize();
++            phase = "SYSTEM_CONTEXT";
+             Class<?> activityThread = Class.forName("android.app.ActivityThread");
+             Context base = null;
+             try {
+@@ -78,14 +95,8 @@
+             // 2000) does hold it. Binding the context to com.android.shell makes the package
+             // and the uid agree, which is the condition WMS actually checks.
+             final Context context = displayBound(shellBound(base));
+-            // ROOT CAUSE (rc22): addView -> new ViewRootImpl() -> WindowManagerGlobal
+-            // .getWindowSession() -> InputMethodManager
+-            // .ensureDefaultInstanceForDefaultDisplayIfNecessary(). On the MAIN looper that
+-            // helper calls InputMethodManager.getInstance(), which throws
+-            // IllegalStateException("No InputMethodManager was installed...") inside an
+-            // app_process because nothing ever ran ActivityThread.handleBindApplication.
+-            // A HandlerThread's looper has no main parent, so the helper's loop never reaches
+-            // the main looper and the window session opens normally.
++            // Keep all View operations on one isolated UI looper. Do not assume a worker
++            // looper bypasses an OEM's input-method initialization or permission checks.
+             HandlerThread ui = new HandlerThread("localledger-capsule");
+             ui.start();
+             new Handler(ui.getLooper()).post(new Runnable() {
+@@ -96,15 +107,17 @@
+             // Keep the process (and therefore the overlay) alive for the dwell.
+             Looper.loop();
+         } catch (Throwable failure) {
+-            write("FAILED " + failure.getClass().getSimpleName() + " " + shortMessage(failure));
++            fail(failure);
+         }
+     }
+ 
+     /** Runs on the dedicated UI thread, never on the main looper. */
+     private static void draw(Context context, String title, String body, String capsule) {
+         try {
++            phase = "WINDOW_MANAGER";
+             WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+-            if (wm == null) { write("FAILED NO_WINDOW_MANAGER"); return; }
++            if (wm == null) throw new IllegalStateException("NO_WINDOW_MANAGER");
++            phase = "VIEW_CREATE";
+             float density = density(context);
+             Typeface bold = loadTypeface(true);
+             Typeface normal = loadTypeface(false);
+@@ -122,10 +135,19 @@
+                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                             | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                     PixelFormat.TRANSLUCENT);
++            lp.packageName = context.getPackageName();
+             lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+             lp.y = Math.round(8f * density);
++            // Respect system insets: application overlays cannot cover the status bar/cutout.
++            lp.flags &= ~WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
++            phase = "ADD_VIEW";
+             wm.addView(box, lp);
+-            write("SHOWN SHELL_APP_OVERLAY");
++            phase = "FIRST_FRAME";
++            new Handler(Looper.myLooper()).postDelayed(new Runnable() {
++                public void run() {
++                    if (!firstFrame) fail(new IllegalStateException("NO_FIRST_FRAME"));
++                }
++            }, 2500L);
+             // The overlay dies with this process, so stay alive for the dwell and remove the
+             // window cleanly before exiting instead of leaving it to the teardown.
+             final WindowManager finalWm = wm;
+@@ -136,15 +158,14 @@
+                 }
+             }, DWELL_MS);
+         } catch (Throwable failure) {
+-            write("FAILED " + failure.getClass().getSimpleName() + " " + shortMessage(failure));
++            fail(failure);
+         }
+     }
+ 
+     /**
+      * The pill itself. Everything is painted by hand so the only framework pieces involved are
+      * Canvas, Paint and Typeface — no theme attributes, no style resolution, no drawables and,
+-     * crucially, no reference to the {@code Typeface.DEFAULT*} static fields, which are captured
+-     * as null in any process that skipped ActivityThread.handleBindApplication.
++     * the system fallback/default fields have already been initialized by HeadlessFonts.
+      */
+     private static final class CapsuleView extends View {
+         private final String amount;
+@@ -205,9 +226,10 @@
+             float radius = getHeight() / 2f;
+             bounds.set(0f, 0f, getWidth(), getHeight());
+             canvas.drawRoundRect(bounds, radius, radius, background);
+-            // A pill with no font would be a mute coloured blob; skip the text but keep the
+-            // visual signal so the user still sees that something was recorded.
+-            if (bold == null) return;
++            // A fontless blob is not a successful capsule.
++            if (bold == null || normal == null) {
++                throw new IllegalStateException("FONT_UNAVAILABLE");
++            }
+             float horizontal = 16f * density;
+             float gap = 10f * density;
+             float centre = getHeight() / 2f;
+@@ -215,6 +237,11 @@
+             cursor = drawText(canvas, amount, bold, amountSize(), 0xFFFFFFFF, cursor, centre);
+             if (!label.isEmpty() && normal != null) {
+                 drawText(canvas, label, normal, labelSize(), 0xFFC8C8D0, cursor + gap, centre);
++            }
++            if (!firstFrame) {
++                firstFrame = true;
++                // This confirms a Canvas frame, not that an OEM compositor made it visible.
++                write("SHOWN SHELL_APP_OVERLAY_FRAME");
+             }
+         }
+ 
+@@ -232,54 +259,11 @@
+         }
+     }
+ 
+-    /**
+-     * Loads a Typeface straight from a font file.
+-     *
+-     * {@code Typeface.createFromFile} calls the native font engine and builds the Typeface with
+-     * an explicit style, so it never dereferences {@code sSystemFontMap}. That is exactly what a
+-     * process without ActivityThread.handleBindApplication needs: the map stays null, but every
+-     * object we hand to Paint is complete.
+-     */
++    /** Framework defaults now include the system fallback chain, including CJK fonts. */
+     private static Typeface loadTypeface(boolean bold) {
+-        List<String> candidates = new ArrayList<>();
+-        String[] preferred = bold
+-                ? new String[]{"/system/fonts/Roboto-Bold.ttf", "/system/fonts/RobotoCondensed-Bold.ttf",
+-                        "/system/fonts/NotoSansCJK-Bold.ttc", "/system/fonts/NotoSans-Bold.ttf"}
+-                : new String[]{"/system/fonts/Roboto-Regular.ttf",
+-                        "/system/fonts/RobotoCondensed-Regular.ttf",
+-                        "/system/fonts/NotoSansCJK-Regular.ttc",
+-                        "/system/fonts/NotoSans-Regular.ttf"};
+-        for (String path : preferred) candidates.add(path);
+-        // OEM builds rename or drop the Roboto set; fall back to whatever the directory holds,
+-        // preferring the weight we asked for and always skipping the symbol/emoji fonts, which
+-        // have no Latin glyphs.
+-        File directory = new File("/system/fonts");
+-        File[] files = directory.listFiles();
+-        if (files != null) {
+-            for (File file : files) {
+-                String name = file.getName().toLowerCase();
+-                if (!name.endsWith(".ttf") && !name.endsWith(".ttc") && !name.endsWith(".otf")) {
+-                    continue;
+-                }
+-                if (name.contains("emoji") || name.contains("symbol") || name.contains("dingbat")) {
+-                    continue;
+-                }
+-                boolean weightMatch = bold ? name.contains("bold") : !name.contains("bold");
+-                if (weightMatch) candidates.add(file.getAbsolutePath());
+-            }
+-        }
+-        for (String path : candidates) {
+-            try {
+-                if (!new File(path).isFile()) continue;
+-                Typeface face = Typeface.createFromFile(path);
+-                if (face != null) return face;
+-            } catch (Throwable ignored) { }
+-        }
+-        // Last resort: the reflective map route. Only reached when no font file is readable.
+-        try {
+-            return Typeface.defaultFromStyle(bold ? Typeface.BOLD : Typeface.NORMAL);
+-        } catch (Throwable ignored) { }
+-        return null;
++        Typeface face = Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL);
++        if (face == null) throw new IllegalStateException("FONT_UNAVAILABLE");
++        return face;
+     }
+ 
+     /** Build a system ContextImpl without going through ActivityManagerService. */
+@@ -305,18 +289,23 @@
+         return message.length() > 120 ? message.substring(0, 120) : message;
+     }
+ 
+-    private static void write(String text) {
+-        try {
+-            File file = new File(RESULT);
+-            FileOutputStream stream = new FileOutputStream(file);
+-            try {
++    private static synchronized void write(String text) {
++        if (resultPath == null) return;
++        File temporary = new File(resultPath + ".new");
++        try {
++            // O_EXCL rejects existing files/symlinks in this shared scratch directory.
++            java.io.FileDescriptor fd = android.system.Os.open(temporary.getPath(),
++                    android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_CREAT
++                            | android.system.OsConstants.O_EXCL
++                            | android.system.OsConstants.O_NOFOLLOW, 0600);
++            try (FileOutputStream stream = new FileOutputStream(fd)) {
+                 stream.write(text.getBytes(StandardCharsets.UTF_8));
+-            } finally {
+-                stream.close();
+-            }
+-            // The root daemon reads it back; the child runs as shell.
+-            try { android.system.Os.chmod(RESULT, 0644); } catch (Throwable ignored) { }
+-        } catch (Throwable ignored) { }
++                stream.getFD().sync();
++            }
++            android.system.Os.rename(temporary.getPath(), resultPath);
++        } catch (Throwable ignored) {
++            // Parent reports missing output; never claim the result file was delivered.
++        }
+     }
+ 
+     /** Re-badge the context as com.android.shell so package and uid match in WMS checks. */
+--- /dev/null
++++ rc25/src/org/localledger/module/CapsuleProtocol.java
+@@ -0,0 +1,35 @@
++package org.localledger.module;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.IOException;
++import java.security.MessageDigest;
++
++/** Small, testable transport primitives; files never contain the payment text. */
++final class CapsuleProtocol {
++    private CapsuleProtocol() { }
++
++    static boolean terminal(String text) {
++        return text != null && text.length() <= 400
++                && (text.startsWith("SHOWN ") || text.startsWith("FAILED "))
++                && text.indexOf('\n') < 0 && text.indexOf('\r') < 0;
++    }
++
++    static boolean samePayload(File first, File second) throws Exception {
++        return first.isFile() && second.isFile() && first.length() == second.length()
++                && MessageDigest.isEqual(digest(first), digest(second));
++    }
++
++    private static byte[] digest(File file) throws Exception {
++        MessageDigest hash = MessageDigest.getInstance("SHA-256");
++        try (FileInputStream in = new FileInputStream(file)) {
++            byte[] buffer = new byte[8192];
++            int count;
++            while ((count = in.read(buffer)) != -1) {
++                if (count == 0) throw new IOException("EMPTY_READ");
++                hash.update(buffer, 0, count);
++            }
++        }
++        return hash.digest();
++    }
++}
+--- /dev/null
++++ rc25/src/org/localledger/module/HeadlessFonts.java
+@@ -0,0 +1,45 @@
++package org.localledger.module;
++
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Method;
++
++/** Initializes the framework defaults in app_process, which never binds an Application. */
++final class HeadlessFonts {
++    private HeadlessFonts() { }
++
++    static void initialize() throws Exception {
++        initialize(Class.forName("android.graphics.Typeface"));
++    }
++
++    // Kept Android-independent so the lazy-initialization regression is executable on a JDK.
++    static void initialize(Class<?> typeface) throws Exception {
++        if (ready(typeface)) return;
++        try {
++            Method load = typeface.getDeclaredMethod("loadPreinstalledSystemFontMap");
++            load.setAccessible(true);
++            load.invoke(null);
++        } catch (NoSuchMethodException missing) {
++            // Framework alternative: null SharedMemory explicitly loads preinstalled fonts.
++            Class<?> sharedMemory = Class.forName("android.os.SharedMemory");
++            Method load = typeface.getDeclaredMethod("setSystemFontMap", sharedMemory);
++            load.setAccessible(true);
++            load.invoke(null, new Object[]{null});
++        } catch (InvocationTargetException failure) {
++            throw new IllegalStateException("FONT_INIT_FAILED", failure.getCause());
++        }
++        if (!ready(typeface)) throw new IllegalStateException("FONT_DEFAULTS_UNAVAILABLE");
++    }
++
++    private static boolean ready(Class<?> typeface) {
++        try {
++            if (typeface.getField("DEFAULT").get(null) == null
++                    || typeface.getField("DEFAULT_BOLD").get(null) == null) return false;
++            Method defaults = typeface.getMethod("defaultFromStyle", int.class);
++            Method create = typeface.getMethod("create", String.class, int.class);
++            return defaults.invoke(null, 0) != null && defaults.invoke(null, 1) != null
++                    && create.invoke(null, new Object[]{null, 0}) != null;
++        } catch (Exception failure) {
++            return false;
++        }
++    }
++}
+--- rc24/src/org/localledger/module/Notifier.java
++++ rc25/src/org/localledger/module/Notifier.java
+@@ -38,9 +38,9 @@
+  * The notification-bar route was removed at the user's request ("太丑了"): this ROM accepted
+  * Shell notifications but never drew them as banners, and the Toast path threw SecurityException
+  * because a headless root process cannot register a toast under the system context's package.
+- * A self-drawn WindowManager overlay needs neither permission nor a notification channel, so it
+- * is the only reliable visible tip. Each window type is tried in turn and the winner (or the
+- * full per-layer exception list) is reported so a stubborn ROM can be diagnosed precisely.
++ * The capsule uses an isolated shell-uid WindowManager overlay. It still requires the
++ * SYSTEM_ALERT_WINDOW permission/app-op and may be hidden by an OEM or a sensitive screen.
++ * Diagnostics distinguish a completed Canvas frame, initialization failure and timeout.
+  */
+ final class Notifier {
+     /**
+@@ -58,8 +58,7 @@
+     private static volatile int filter = -1;
+     private static volatile String buzzState = "NOT_ATTACHED";
+     private static volatile int shellRoute;
+-    /** Self-drawn status-bar capsule (WindowManager overlay). Unlike ColorOS 流体云 this is not
+-     *  gated by an app whitelist: a root process can add its own overlay directly. */
++    /** Self-drawn overlay; not a system/vendor promoted notification or permission bypass. */
+     private static volatile String capsuleState = "NOT_ATTACHED";
+     private static volatile String capsuleDetail = "";
+     /** rc24 breaker. Every attempt forks an app_process and waits for its verdict, so a ROM
+@@ -152,26 +151,8 @@
+         setDelivering(false);
+     }
+ 
+-    /**
+-     * Draw a status-bar capsule ourselves with WindowManager. ColorOS 流体云 only lifts apps on a
+-     * vendor whitelist, and a root process cannot be added to it, so the pill is rendered as an
+-     * overlay instead. TYPE_APPLICATION_OVERLAY needs SYSTEM_ALERT_WINDOW: system_server's context
+-     * (uid 1000) has it, which is why attach() receives that context rather than an app one.
+-     */
++    /** Render out-of-process so a ViewRootImpl traversal failure cannot kill the collector. */
+     private static void showCapsule(Context baseCtx, String title, String body, String capsule) {
+-        // rc22: the overlay is always drawn by a dedicated shell-uid child (CapsuleMain).
+-        // Three findings converged on this, and each one alone was fatal for the old code:
+-        //  1. addView -> new ViewRootImpl() -> WindowManagerGlobal.getWindowSession() ->
+-        //     InputMethodManager.ensureDefaultInstanceForDefaultDisplayIfNecessary(). On the
+-        //     main looper that helper calls getInstance(), which throws
+-        //     IllegalStateException("No InputMethodManager was installed...") inside any
+-        //     app_process, because nothing ran ActivityThread.handleBindApplication. The failure
+-        //     happened before the window type was evaluated — hence all five types reported the
+-        //     same class name and never a permission error.
+-        //  2. uid 0 owns no package, so WMS can deny its SYSTEM_ALERT_WINDOW app-op.
+-        //  3. A ViewRootImpl traversal crash inside the daemon would take the collector down
+-        //     with it; the child process isolates that risk.
+-        // The child runs its own HandlerThread, so it also avoids finding #1.
+         if (capsuleOff) {
+             capsuleState = "GAVE_UP";
+             capsuleDetail = "连续 " + capsuleFailures + " 次失败，已停止尝试";
+@@ -185,6 +166,11 @@
+             at = System.currentTimeMillis();
+             return;
+         }
++        if (verdict.startsWith("TIMEOUT")) {
++            capsuleState = "TIMEOUT";
++            capsuleDetail = verdict;
++            return; // A slow start is not evidence of a permanent ROM failure.
++        }
+         capsuleFailures++;
+         if (capsuleFailures >= CAPSULE_FAILURE_LIMIT) {
+             capsuleOff = true;
+@@ -196,7 +182,7 @@
+         capsuleDetail = verdict.isEmpty() ? "NO_SHELL_CHILD" : verdict;
+     }
+ 
+-    /** Called by the manual test tip: the user explicitly asked for another attempt. */
++    /** Reset this process only. The one-shot probe cannot reset the daemon's static fields. */
+     static void resetCapsuleBreaker() {
+         capsuleFailures = 0;
+         capsuleOff = false;
+@@ -272,77 +258,90 @@
+      * to a scratch file that the parent reads back, so the diagnosis stays honest.
+      */
+     private static String shellCapsule(String title, String body, String capsule) {
+-        // /data/adb is 0700 root-only, so the shell child cannot read the jar in place; stage a
+-        // world-readable copy. The size check keeps it in sync across module updates.
+         String jar = "/data/local/tmp/localledger-capsule.jar";
+-        try { stageShellPayload(jar); } catch (Throwable ignored) { return ""; }
+-        String verdictFile = "/data/local/tmp/localledger-capsule.txt";
+-        try { new java.io.File(verdictFile).delete(); } catch (Throwable ignored) { }
+-        String command = "CLASSPATH=" + jar
++        try { stageShellPayload(jar); }
++        catch (Throwable failure) { return "FAILED PAYLOAD " + failure.getClass().getSimpleName(); }
++        String request = java.util.UUID.randomUUID().toString();
++        String verdictFile = "/data/local/tmp/localledger-capsule-" + request + ".result";
++        // Redirect inside the privileged shell: the renderer must not keep the manager's
++        // pipes open after a one-shot probe exits. No payment strings are written to disk.
++        String command = "[ \"$(id -u)\" = 2000 ] || exit 77; CLASSPATH=" + shQuote(jar)
+                 + " /system/bin/app_process /system/bin org.localledger.module.CapsuleMain "
+-                + shQuote(title) + " " + shQuote(body) + " " + shQuote(capsule);
+-        String[][] attempts = {
++                + shQuote(title) + " " + shQuote(body) + " " + shQuote(capsule)
++                + " " + shQuote(verdictFile) + " </dev/null >/dev/null 2>&1";
++        String[][] routes = {
+                 {"/data/adb/ksu/bin/su", "2000", "-c", command},
+                 {"/data/adb/ksu/bin/su", "-u", "2000", "-c", command},
+                 {"/system/bin/su", "2000", "-c", command},
+                 {"/system/bin/su", "-u", "2000", "-c", command}
+         };
+-        for (int i = 0; i < attempts.length; i++) {
+-            if (!new java.io.File(attempts[i][0]).exists()) continue;
+-            startDetached(attempts[i]);
+-            // app_process cold start plus dex load; the child writes its verdict as soon as
+-            // addView returns, before the dwell. rc24 trimmed this from 2.6s to 1.2s: the parent
+-            // no longer has to wait for a verdict to keep the pill alive (the child owns its own
+-            // lifetime), and a long block here made the whole command feel frozen. A verdict that
+-            // arrives late is still picked up by the next status read.
+-            long deadline = System.currentTimeMillis() + 1200L;
+-            while (System.currentTimeMillis() < deadline) {
+-                String text = readVerdict(verdictFile);
+-                if (text != null) return text;
+-                try { Thread.sleep(80L); } catch (InterruptedException ignored) { break; }
++        long deadline = SystemClock.elapsedRealtime() + 5200L;
++        String last = "FAILED SU_UNAVAILABLE";
++        try {
++            for (String[] route : routes) {
++                if (!new java.io.File(route[0]).isFile()) continue;
++                Process process;
++                try {
++                    ProcessBuilder builder = new ProcessBuilder(route).redirectErrorStream(true);
++                    builder.redirectOutput(new java.io.File("/dev/null"));
++                    process = builder.start();
++                } catch (Throwable failure) {
++                    last = "FAILED SU_START " + failure.getClass().getSimpleName();
++                    continue;
++                }
++                while (SystemClock.elapsedRealtime() < deadline) {
++                    String text = readVerdict(verdictFile);
++                    if (text != null) return text;
++                    if (!process.isAlive()) {
++                        text = readVerdict(verdictFile);
++                        if (text != null) return text;
++                        last = "FAILED CHILD_EXIT_" + process.exitValue();
++                        break; // Unsupported su spelling: try the next route, within budget.
++                    }
++                    try { Thread.sleep(50L); }
++                    catch (InterruptedException interrupted) {
++                        Thread.currentThread().interrupt();
++                        process.destroyForcibly();
++                        return "TIMEOUT INTERRUPTED";
++                    }
++                }
++                if (process.isAlive()) {
++                    process.destroyForcibly();
++                    return "TIMEOUT FIRST_FRAME";
++                }
++                if (SystemClock.elapsedRealtime() >= deadline) break;
+             }
+-            // Only the first existing su form is tried: the others are alternate spellings of
+-            // the same binary, so retrying them would just multiply the wait past the report
+-            // window without adding a new chance of success.
+-            return "";
+-        }
+-        return "";
+-    }
+-
+-    /** Copy ledger.jar to a shell-readable location once per module version. */
++            return last;
++        } finally {
++            try { new java.io.File(verdictFile).delete(); } catch (Throwable ignored) { }
++            try { new java.io.File(verdictFile + ".new").delete(); } catch (Throwable ignored) { }
++        }
++    }
++
++    /** Refresh even equal-size upgrades; publish the payload atomically. */
+     private static void stageShellPayload(String target) throws Exception {
+         java.io.File source = new java.io.File("/data/adb/modules/localledger_autobook/ledger.jar");
+         java.io.File dest = new java.io.File(target);
+         if (!source.isFile()) throw new Exception("PAYLOAD_MISSING");
+-        if (dest.isFile() && dest.length() == source.length()) return;
+-        java.io.FileInputStream in = new java.io.FileInputStream(source);
+-        java.io.FileOutputStream out = new java.io.FileOutputStream(dest);
+-        try {
+-            byte[] buffer = new byte[8192];
+-            int read;
+-            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+-            out.getFD().sync();
++        if (CapsuleProtocol.samePayload(source, dest)) return;
++        java.io.File temporary = new java.io.File(target + "." + java.util.UUID.randomUUID());
++        try {
++            java.io.FileDescriptor fd = android.system.Os.open(temporary.getPath(),
++                    android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_CREAT
++                            | android.system.OsConstants.O_EXCL
++                            | android.system.OsConstants.O_NOFOLLOW, 0600);
++            try (java.io.FileInputStream in = new java.io.FileInputStream(source);
++                 java.io.FileOutputStream out = new java.io.FileOutputStream(fd)) {
++                byte[] buffer = new byte[8192];
++                int count;
++                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
++                out.getFD().sync();
++            }
++            android.system.Os.chmod(temporary.getPath(), 0644);
++            android.system.Os.rename(temporary.getPath(), target);
+         } finally {
+-            try { in.close(); } catch (Throwable ignored) { }
+-            try { out.close(); } catch (Throwable ignored) { }
+-        }
+-        android.system.Os.chmod(target, 0644);
+-    }
+-
+-    private static void startDetached(String[] argv) {
+-        try {
+-            final Process process = new ProcessBuilder(argv).redirectErrorStream(true).start();
+-            Thread drain = new Thread(new Runnable() {
+-                public void run() {
+-                    byte[] buffer = new byte[256];
+-                    try {
+-                        while (process.getInputStream().read(buffer) >= 0) { }
+-                    } catch (Throwable ignored) { }
+-                }
+-            });
+-            drain.setDaemon(true);
+-            drain.start();
+-        } catch (Throwable ignored) { }
++            temporary.delete();
++        }
+     }
+ 
+     private static String readVerdict(String path) {
+@@ -362,7 +361,7 @@
+                 stream.close();
+             }
+             String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8).trim();
+-            return text.isEmpty() ? null : text;
++            return CapsuleProtocol.terminal(text) ? text : null;
+         } catch (Throwable ignored) {
+             return null;
+         }
+--- rc24/src/org/localledger/module/RootMain.java
++++ rc25/src/org/localledger/module/RootMain.java
+@@ -24,7 +24,7 @@
+ 
+ /** Root app_process entry; no APK, server, network, input injection, or private payment data. */
+ public final class RootMain {
+-    public static final String VERSION = "1.0.0-rc24";
++    public static final String VERSION = "1.0.0-rc25";
+     private static final String MODULE = "/data/adb/modules/localledger_autobook";
+     private final File dir;
+     private final Channel[] channels = {new Channel(), new Channel()};
+@@ -178,7 +178,7 @@
+         } catch (Throwable ignored) { }
+     }
+     /**
+-     * One-shot notification probe. It posts the real notification and toast instead of a
++     * One-shot capsule probe. It starts the real isolated renderer instead of a
+      * synthetic message, so the answer covers the whole path. A failed post is still a
+      * successful probe: the report is what the WebUI needs to show.
+      */
+@@ -207,12 +207,9 @@
+             try { out.put("ok", true).put("step", step).put("error", DiagnosticCodes.category(failure)); }
+             catch (Throwable ignored) { }
+         }
+-        // rc24: this used to wait up to 10s for delivery and then sleep another 10s so the
+-        // overlay would stay on screen. control.sh runs this entry point synchronously, so the
+-        // WebUI's command channel stayed blocked for ~13s and the page looked frozen ("点完测试
+-        // 后容易卡死"). The capsule is now drawn by a detached shell child that owns its own
+-        // lifetime, so the parent can report as soon as the child confirms and exit immediately.
+-        try { out.put("notify", Notifier.reportSettled(2500L)); } catch (Throwable ignored) { }
++        // Includes the bounded 5.2s shell cold-start/first-frame budget. The child owns
++        // its own dwell; do not sleep here after receiving its result.
++        try { out.put("notify", Notifier.reportSettled(6500L)); } catch (Throwable ignored) { }
+         return out;
+     }
+     private static JSONObject bootstrapCheck(File dir) {
+--- /dev/null
++++ rc25/tests/CapsuleRuntimeTest.java
+@@ -0,0 +1,100 @@
++package org.localledger.module;
++
++import java.io.File;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++
++public final class CapsuleRuntimeTest {
++    private static int checks;
++    private static void check(boolean condition, String label) {
++        checks++;
++        if (!condition) throw new AssertionError(label);
++    }
++
++    public static class LazyTypeface {
++        public static Object DEFAULT, DEFAULT_BOLD;
++        static boolean defaultsReady;
++        static int loads;
++        public static Object defaultFromStyle(int style) {
++            if (!defaultsReady) throw new NullPointerException("sDefaults");
++            return style == 1 ? DEFAULT_BOLD : DEFAULT;
++        }
++        public static Object create(String family, int style) {
++            if (DEFAULT == null) throw new NullPointerException("mStyle");
++            return defaultFromStyle(style);
++        }
++        public static void loadPreinstalledSystemFontMap() {
++            loads++;
++            DEFAULT = new Object(); DEFAULT_BOLD = new Object(); defaultsReady = true;
++        }
++    }
++    public static class BrokenTypeface extends LazyTypeface {
++        public static void loadPreinstalledSystemFontMap() { }
++    }
++    public static class ThrowingTypeface extends LazyTypeface {
++        public static void loadPreinstalledSystemFontMap() {
++            throw new IllegalArgumentException("fixture font failure");
++        }
++    }
++    private static void reset() {
++        LazyTypeface.DEFAULT = null; LazyTypeface.DEFAULT_BOLD = null;
++        LazyTypeface.defaultsReady = false; LazyTypeface.loads = 0;
++    }
++    public static void main(String[] args) throws Exception {
++        reset();
++        boolean reproduced = false;
++        try { LazyTypeface.create(null, 0); }
++        catch (NullPointerException expected) { reproduced = true; }
++        check(reproduced, "unbound app_process defaults must reproduce mStyle failure");
++        HeadlessFonts.initialize(LazyTypeface.class);
++        check(LazyTypeface.DEFAULT != null, "DEFAULT initialized");
++        check(LazyTypeface.DEFAULT_BOLD != null, "DEFAULT_BOLD initialized");
++        check(LazyTypeface.defaultFromStyle(1) != null, "sDefaults initialized");
++        check(LazyTypeface.loads == 1, "initializer invoked once");
++        HeadlessFonts.initialize(LazyTypeface.class);
++        check(LazyTypeface.loads == 1, "already initialized defaults untouched");
++        LazyTypeface.defaultsReady = false;
++        HeadlessFonts.initialize(LazyTypeface.class);
++        check(LazyTypeface.loads == 2, "non-null public fields alone not enough");
++        reset();
++        try {
++            HeadlessFonts.initialize(BrokenTypeface.class);
++            throw new AssertionError("incomplete initializer accepted");
++        } catch (IllegalStateException expected) {
++            check("FONT_DEFAULTS_UNAVAILABLE".equals(expected.getMessage()), "incomplete defaults diagnosed");
++        }
++        reset();
++        try {
++            HeadlessFonts.initialize(ThrowingTypeface.class);
++            throw new AssertionError("initializer failure ignored");
++        } catch (IllegalStateException expected) {
++            check("FONT_INIT_FAILED".equals(expected.getMessage()), "initializer failure reported");
++            check(expected.getCause() instanceof IllegalArgumentException, "root cause retained");
++        }
++        check(CapsuleProtocol.terminal("SHOWN SHELL_APP_OVERLAY_FRAME"), "frame verdict accepted");
++        check(CapsuleProtocol.terminal("FAILED FONT_INIT NullPointerException"), "failed stage accepted");
++        check(!CapsuleProtocol.terminal(null), "missing verdict not success");
++        check(!CapsuleProtocol.terminal(""), "empty verdict not success");
++        check(!CapsuleProtocol.terminal("SHOWN"), "incomplete verdict rejected");
++        check(!CapsuleProtocol.terminal("STARTING"), "nonterminal verdict ignored");
++        check(!CapsuleProtocol.terminal("SHOWN frame\nFAILED other"), "multiline rejected");
++        check(!CapsuleProtocol.terminal("SHOWN frame\rFAILED other"), "CR rejected");
++        StringBuilder longText = new StringBuilder("FAILED ");
++        for (int i = 0; i < 400; i++) longText.append('x');
++        check(!CapsuleProtocol.terminal(longText.toString()), "unbounded verdict rejected");
++        File directory = Files.createTempDirectory("capsule-runtime-").toFile();
++        File first = new File(directory, "source.jar"), second = new File(directory, "staged.jar");
++        try {
++            Files.write(first.toPath(), "rc24".getBytes(StandardCharsets.UTF_8));
++            check(!CapsuleProtocol.samePayload(first, second), "absent staging needs refresh");
++            Files.write(second.toPath(), "rc24".getBytes(StandardCharsets.UTF_8));
++            check(CapsuleProtocol.samePayload(first, second), "identical bytes reused");
++            Files.write(second.toPath(), "rc25".getBytes(StandardCharsets.UTF_8));
++            check(first.length() == second.length(), "equal-length upgrade fixture");
++            check(!CapsuleProtocol.samePayload(first, second), "equal-length stale payload refreshed");
++            Files.write(second.toPath(), "rc25-extra".getBytes(StandardCharsets.UTF_8));
++            check(!CapsuleProtocol.samePayload(first, second), "different length refreshed");
++        } finally { first.delete(); second.delete(); directory.delete(); }
++        System.out.println("CapsuleRuntimeTest: " + checks + " assertions passed");
++    }
++}
+--- /dev/null
++++ rc25/tests/control_notify_test.py
+@@ -0,0 +1,46 @@
++#!/usr/bin/env python3
++"""Run the real notifytest shell branch with an inert app_process fixture."""
++import json
++import pathlib
++import subprocess
++import tempfile
++
++source = pathlib.Path(__file__).resolve().parents[1] / 'module' / 'control.sh'
++text = source.read_text(encoding='utf-8')
++with tempfile.TemporaryDirectory(prefix='ll-notify-test-') as temp:
++    root = pathlib.Path(temp)
++    module = root / 'modules' / 'localledger_autobook'
++    module.mkdir(parents=True)
++    data = root / 'data'
++    (module / 'ledger.jar').write_bytes(b'fixture')
++    stub = module / 'fake-app-process'
++    script = module / 'control.sh'
++    transformed = (text.replace('/data/adb/modules/localledger_autobook', str(module))
++        .replace('/data/adb/localledger', str(data))
++        .replace('CLASSPATH="$MODDIR/ledger.jar" /system/bin/app_process',
++                 'sh "$MODDIR/fake-app-process"'))
++    cases = [
++        ('frame', 'printf \'%s\\n\' \'{"ok":true,"notify":{"state":"CAPSULE_ONLY","live":"SHOWN","liveDetail":"FRAME","buzz":"VIBRATED"}}\'\n', False),
++        ('empty', 'exit 0\n', False),
++        ('timeout', 'exec /bin/sleep 1\n', True),
++    ]
++    for name, body, force_timeout in cases:
++        stub.write_text(body, encoding='utf-8')
++        script.write_text(transformed.replace('PROBE_LIMIT=40', 'PROBE_LIMIT=0')
++                          if force_timeout else transformed, encoding='utf-8')
++        result = subprocess.run(['sh', str(script), 'notifytest'], check=True,
++                                text=True, capture_output=True, timeout=5)
++        payload = json.loads(result.stdout)
++        assert payload['ok'], (name, payload)
++        if name == 'frame':
++            assert payload['notify']['live'] == 'SHOWN'
++            assert 'slow' not in payload
++        elif name == 'empty':
++            assert payload['notify']['live'] == 'NO_OUTPUT'
++            assert payload['notify']['buzz'] == 'UNKNOWN'
++        else:
++            assert payload['slow'] is True
++            assert payload['notify']['live'] == 'TIMEOUT'
++            assert payload['notify']['buzz'] == 'UNKNOWN', 'must not invent a vibration'
++        assert not (data / 'notifytest.out').exists(), 'scratch output must be removed'
++print('Control notifytest regression: 3 scenarios passed')
+--- rc24/tests/run-tests.sh
++++ rc25/tests/run-tests.sh
+@@ -29,6 +29,9 @@
+ java -ea -cp "$BUILD" AlipaySuccessPageTest
+ java -ea -cp "$BUILD" NotifyTextTest
+ java -ea -cp "$BUILD" TransferPagesTest
++javac --release 8 -encoding UTF-8 -Xlint:all -Xlint:-options -Werror -d "$BUILD" \
++  "$MOD/HeadlessFonts.java" "$MOD/CapsuleProtocol.java" "$TEST/CapsuleRuntimeTest.java"
++java -ea -cp "$BUILD" org.localledger.module.CapsuleRuntimeTest
+ # The fallback selector can only be compiled with android.jar on the classpath; skip when no
+ # SDK is present so the rest of the suite still runs on a bare JDK.
+ AJ=${ANDROID_JAR:-}
+@@ -51,6 +54,7 @@
+ fi
+ if command -v python3 >/dev/null 2>&1; then
+   python3 "$TEST/control_status_test.py"
++  python3 "$TEST/control_notify_test.py"
+ fi
+ # Runs the real app.js validators in a stub DOM; needs node, skipped on a bare JDK host.
+ if command -v node >/dev/null 2>&1; then
+--- rc24/tests/webui_contract_test.js
++++ rc25/tests/webui_contract_test.js
+@@ -283,6 +283,15 @@
+   same(api.noticeText({ state: 'POSTED', live: 'ELIGIBLE' }).includes('自绘胶囊'), true,
+     'a legacy fluid-cloud token renders as the self-drawn capsule');
+ 
++  assert(api.noticeText({ state: 'CAPSULE_ONLY', live: 'SHOWN' }).includes('首帧'),
++    'SHOWN confirms a frame instead of guaranteeing compositor visibility');
++  assert(api.noticeText({ state: 'CAPSULE_ONLY', live: 'TIMEOUT', liveDetail: 'FIRST_FRAME' })
++    .includes('FIRST_FRAME'), 'timeout retains its diagnostic stage');
++  assert(api.noticeText({ state: 'CAPSULE_ONLY', live: 'FAILED', liveDetail: 'FONT_INIT IllegalStateException' })
++    .includes('FONT_INIT'), 'font initialization failure stage remains visible');
++  assert(!api.noticeText({ state: 'CAPSULE_ONLY', live: 'TIMEOUT', buzz: 'UNKNOWN' })
++    .includes('已振动'), 'timeout never fabricates a vibration');
++
+   console.log(`WebUI contract tests: ${checks} checks passed`);
+ })().catch(error => {
+   console.error(error);

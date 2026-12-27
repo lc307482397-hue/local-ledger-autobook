@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <!-- Use a white page to match the user's host status bar. The native manager owns
+       the system bar; theme-color is a hint, not a guarantee of edge-to-edge control. -->
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="only light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; font-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>自动记账 · 本地账本</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至主要内容</a>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><div><h1>自动记账</h1><p id="brand-sub">12月账本</p></div></div>
+      <button id="refresh" class="icon-button" type="button" aria-label="重新连接并刷新" title="重新连接并刷新">↻</button>
+    </header>
+    <section class="connection" aria-label="模块连接状态"><span id="connection-dot" class="dot"></span><span id="connection-text">预览模式，未连接模块</span><span class="local-label">仅在本机</span></section>
+    <p id="notice" class="notice" role="status" aria-live="polite">请从 SukiSU / KernelSU 管理器的模块页面打开。这里没有模拟账目。</p>
+    <noscript><p class="notice error">需要启用管理器 WebView 的 JavaScript 才能连接模块。</p></noscript>
+    <main id="main">
+      <section id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger">
+        <div class="month-deck" id="month-deck">
+          <button id="month-prev" class="month-side glass" type="button" aria-label="上一月"><b id="month-prev-label">—</b><span id="month-prev-total">—</span></button>
+          <section class="month-card glass-tint" aria-label="月汇总">
+            <div class="month-card-top">
+              <div class="month-control">
+                <label class="sr-only" for="month">选择汇总月份</label>
+                <input id="month" type="month" required aria-label="汇总月份" tabindex="-1">
+                <button id="month-open" class="month-open" type="button" aria-haspopup="dialog" aria-controls="month-dialog"><span id="month-label">—</span><span class="month-chevron" aria-hidden="true">⌄</span></button>
+              </div>
+              <span id="summary-title" class="month-kicker">本月支出</span>
+            </div>
+            <p id="month-total" class="total">—</p>
+            <div class="month-split"><span>付款 <b id="payment-total">—</b></span><span>转账 <b id="transfer-total">—</b></span></div>
+            <p class="month-foot"><span id="month-count">—</span> 笔 · 左右滑动切换月份</p>
+          </section>
+          <button id="month-next" class="month-side glass" type="button" aria-label="下一月"><b id="month-next-label">—</b><span id="month-next-total">—</span></button>
+        </div>
+        <div class="section-heading"><h2>四类支出</h2><span class="eyebrow" id="tiles-note">2×2 · 占本月</span></div>
+        <div class="cat-tiles" aria-label="四类支出概览">
+          <div class="cat-tile tile-ali" data-cat="alipay-payment"><span>支付宝付款</span><b id="tile-alipay-payment-amt">—</b><em id="tile-alipay-payment-meta">—</em></div>
+          <div class="cat-tile tile-alit" data-cat="alipay-transfer"><span>支付宝转账</span><b id="tile-alipay-transfer-amt">—</b><em id="tile-alipay-transfer-meta">—</em></div>
+          <div class="cat-tile tile-wx" data-cat="wechat-payment"><span>微信付款</span><b id="tile-wechat-payment-amt">—</b><em id="tile-wechat-payment-meta">—</em></div>
+          <div class="cat-tile tile-wxt" data-cat="wechat-transfer"><span>微信转账</span><b id="tile-wechat-transfer-amt">—</b><em id="tile-wechat-transfer-meta">—</em></div>
+        </div>
+        <div class="section-heading"><h2>最近明细</h2><button id="export-open" class="text-button" type="button" data-connected disabled>导出 CSV ↗</button></div>
+        <div class="filters">
+          <div class="filter-field"><span class="filter-label">渠道</span><select id="filter-channel" class="native-select" aria-label="渠道筛选"><option value="all">全部渠道</option><option value="wechat">微信</option><option value="alipay">支付宝</option><option value="other">其他渠道</option></select><button id="filter-channel-open" class="filter-select glass" type="button" aria-haspopup="dialog" aria-controls="filter-dialog"><span id="filter-channel-label">全部渠道</span><span class="filter-caret" aria-hidden="true">⌄</span></button></div>
+          <div class="filter-field"><span class="filter-label">类型</span><select id="filter-kind" class="native-select" aria-label="类型筛选"><option value="all">全部类型</option><option value="payment">付款</option><option value="transfer">转账</option><option value="other">其他类型</option></select><button id="filter-kind-open" class="filter-select glass" type="button" aria-haspopup="dialog" aria-controls="filter-dialog"><span id="filter-kind-label">全部类型</span><span class="filter-caret" aria-hidden="true">⌄</span></button></div>
+        </div>
+        <p id="ledger-scope" class="muted ledger-scope">未连接模块，不显示账目或汇总。</p>
+        <p id="truncated" class="notice warning" hidden>当前仅载入最近最多 1000 笔，月汇总可能不完整。请导出 CSV 核对（导出最多 10000 笔）。</p>
+        <ul id="ledger-list" class="entry-list sheet" aria-label="当月账目"></ul>
+        <p id="ledger-empty" class="empty">连接模块后，你的本地账目会显示在这里。<span>不联网 · 不上传 · 不自动导入旧账</span></p>
+        <button id="ledger-more" class="button secondary more" type="button" hidden>显示更多</button>
+      </section>
+      <section id="panel-pending" role="tabpanel" aria-labelledby="tab-pending" hidden>
+        <div class="section-heading"><h2>统计</h2><span class="eyebrow" id="stats-month-label">—</span></div>
+        <section class="stats-overview glass-tint" aria-label="本月总支出">
+          <div class="overview-top"><span id="stats-title" class="overview-label">本月总支出</span><span id="stats-count" class="stats-count">—</span></div>
+          <strong id="stats-total">—</strong>
+          <div id="stats-stack" class="stats-stack" aria-hidden="true"></div>
+          <div id="stats-legend" class="stats-legend"></div>
+        </section>
+        <div class="section-heading"><h2>支付渠道</h2></div>
+        <div class="channel-cards">
+          <div class="channel-card glass"><span>支付宝</span><b id="stats-alipay-total">—</b><em id="stats-alipay-meta">—</em></div>
+          <div class="channel-card glass"><span>微信</span><b id="stats-wechat-total">—</b><em id="stats-wechat-meta">—</em></div>
+        </div>
+      </section>
+      <section id="panel-module" role="tabpanel" aria-labelledby="tab-module" hidden>
+        <div class="section-heading"><h2>模块</h2><span class="eyebrow">1.0.0-rc61</span></div>
+        <section class="card status-card">
+          <div class="status-line"><span id="run-state" class="pill">未连接</span><span class="status-auto">自动启动 <b id="enabled-state">—</b></span></div>
+          <p class="muted">启用会开启自动启动并立即启动；停用会关闭自动启动并停止，不删除账本。</p>
+          <div class="status-chips"><div><span>运行状态</span><b id="running-state">—</b></div><div><span>Android API</span><b id="status-api">—</b></div><div><span>账本后端</span><b id="status-backend">—</b></div></div>
+          <p id="sdk-warning" class="notice warning" hidden>当前系统低于 API 34，已禁用启动。请使用 Android 14 或更高版本。</p>
+          <div class="button-row"><button id="start" class="button primary" type="button" data-connected disabled>启用并启动</button><button id="stop" class="button secondary" type="button" data-connected disabled>停用并停止</button></div>
+        </section>
+        <section class="card">
+          <div class="card-heading"><h3>连接诊断</h3><button id="diagnose" class="text-button" type="button" data-connected disabled>刷新诊断</button></div>
+          <p class="muted">诊断为后端快照；缺失字段显示未知。自检只启动 Android 系统上下文，不扫描页面、不访问账本。</p>
+          <div class="button-row"><button id="bootcheck" class="button secondary" type="button" data-connected disabled>启动自检</button><button id="notifytest" class="button secondary" type="button" data-connected disabled>发送测试通知</button></div>
+          <dl id="diagnostic-facts" class="facts"><div><dt>桥接</dt><dd>未连接</dd></div></dl>
+          <div id="channel-stats" class="channel-stats"></div>
+          <div id="unmatched-page" class="unmatched-page" hidden></div>
+        </section>
+        <section class="card about"><h3>一份只留在本机的账本</h3><p>纯模块 WebUI，无独立 APK、无云端、无 CDN。模块标识：<code>localledger_autobook</code>。</p><p>不自动读取或导入旧 APK 的账本，也不会卸载、启动或修改旧 APK。迁移前，请先在旧应用里<strong>导出 CSV 并妥善保存旧账</strong>；旧数据不会自动出现在这里。</p><p>月汇总按设备本地时区计算，付款和转账都作为支出展示；以支付应用实际账单为准。界面未连接时不显示模拟数据。</p><p>同一渠道、同一类型、同一商户/收款人、同一金额在 3 分钟内只记一笔；微信「待对方确认收款」的转账直接按支出入账。支付宝「支付消息」列表打开时，最近 30 分钟内的付款会补记；更早的历史不会自动补记，避免把旧账记成今天。</p></section>
+      </section>
+    </main>
+    <footer><span>LOCAL FIRST / 私密在本地</span><span id="updated-at">尚未同步</span></footer>
+    <nav class="dock" role="tablist" aria-label="功能导航">
+      <button id="tab-ledger" type="button" role="tab" aria-selected="true" aria-controls="panel-ledger" tabindex="0" data-tab="ledger">账本</button>
+      <button id="tab-pending" type="button" role="tab" aria-selected="false" aria-controls="panel-pending" tabindex="-1" data-tab="pending">统计</button>
+      <button id="tab-module" type="button" role="tab" aria-selected="false" aria-controls="panel-module" tabindex="-1" data-tab="module">模块</button>
+    </nav>
+  </div>
+  <dialog id="month-dialog" class="month-dialog" aria-labelledby="month-title">
+    <h2 id="month-title">选择汇总月份</h2>
+    <p class="month-sub">统计该月全部支出</p>
+    <div class="month-pickers">
+      <div class="month-group"><div class="month-window year"><div id="year-wheel" class="month-wheel" role="listbox" aria-label="年份"></div></div><span class="month-unit" aria-hidden="true">年</span></div>
+      <div class="month-group"><div class="month-window month"><div id="month-wheel" class="month-wheel" role="listbox" aria-label="月份"></div></div><span class="month-unit" aria-hidden="true">月</span></div>
+    </div>
+    <div class="month-dialog-actions">
+      <button id="month-clear" type="button" class="month-clear">清除</button>
+      <div class="month-actions-right">
+        <button id="month-cancel" type="button" class="month-cancel">取消</button>
+        <button id="month-set" type="button" class="month-set">确定</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description"><h2 id="confirm-title">确认操作</h2><p id="confirm-description" class="dialog-description"></p><p class="muted" id="confirm-hint"></p><div class="button-row"><button id="confirm-cancel" class="button secondary" type="button">取消</button><button id="confirm-submit" class="button primary" type="button">确认</button></div></dialog>
+  <dialog id="export-dialog" aria-labelledby="export-title"><div class="card-heading"><h2 id="export-title">带走你的账本</h2><button id="export-close" class="icon-button" type="button" aria-label="关闭导出">×</button></div><p class="muted">从模块读取 CSV，最多 10000 笔；不受当前月份、渠道或类型筛选限制。包含全部记账记录，敏感数据请妥善保管。</p><p class="notice warning">管理器 WebView 的文件保存可能受限。点击下载不代表已保存成功，请检查下载目录；也可显式点击复制，或手动选择文本复制。表格软件中请按文本导入商户等字段，避免公式执行。</p><p id="export-status" role="status" aria-live="polite">点击“读取 CSV”后才会读取账目。</p><div class="button-row export-actions"><button id="export-load" class="button primary" type="button">读取 CSV</button><button id="export-download" class="button secondary" type="button" disabled>下载 CSV</button><button id="export-copy" class="button secondary" type="button" disabled>复制 CSV</button></div><label class="csv-label" for="csv-preview">本次 CSV（关闭后清除）</label><textarea id="csv-preview" readonly spellcheck="false" wrap="off" placeholder="尚未读取" aria-label="本次导出的 CSV 原文"></textarea></dialog>
+  <dialog id="filter-dialog" class="filter-dialog" aria-labelledby="filter-title">
+    <div class="filter-sheet">
+      <div class="filter-sheet-head"><span>筛选</span><button id="filter-close" class="icon-button" type="button" aria-label="关闭筛选">×</button></div>
+      <p id="filter-hint" class="filter-hint">选择后图表与明细会同步更新</p>
+      <div id="filter-options" class="filter-options" role="radiogroup"></div>
+    </div>
+  </dialog>
+</body>
+</html>

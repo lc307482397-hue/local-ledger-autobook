@@ -1,0 +1,75 @@
+LocalLedger 1.0.0-rc33 发布验证记录
+=====================================
+日期：2026-12-05
+版本：1.0.0-rc33 / versionCode 132
+基线：LocalLedger-rc32-src
+
+一、现场诊断
+------------
+用户截图（2026-12-05 11:42）：支付宝事件 126、扫描 0、节点 0、阶段 NOT_SEEN，
+最近读到窗口 com.suki.ultra；状态 CONNECTED，启动自检 PASSED。
+结论：无障碍事件能到达，但扫描线程没有读到支付宝窗口。不是解析规则没匹配，
+而是切到支付宝时读取窗口这一步卡住/没有完成。
+
+二、本版变更
+------------
+1. 扫描阶段标记：
+   ROOT / ROOT_RETRY / COLLECT / PARSE / VERIFY / SAVE / RELEASE，
+   另记录 scanMs 与 rootNulls，写入 status.json。
+2. 看门狗：同一阶段超过 8 秒判定卡死，写 SCAN_TIMEOUT + 阶段后退出。
+3. service.sh 监督进程：守护进程退出后最多自动拉起 3 次；用户停用
+   （$DATA/enabled 被删除）则立即停止拉起。
+4. 移除扫描起点的重复 ui.clearCache()：上一轮 finally 已清缓存，
+   起点这次是多余且可能阻塞的 Binder 调用。
+5. 支付宝“支付消息”列表补记：
+   - 只接受最近 30 分钟、时钟为纯 HH:mm 的卡片；
+   - 昨天/前天/日期前缀、超过 30 分钟的卡片不入账；
+   - 付款成功卡片可用时钟上一行作为收款方，支持无“商户”后缀的
+     “拼多多国际”；
+   - 银行通知（交易成功）仍保持“缺少明确商户”的待确认，不套用该规则。
+6. 诊断页新增：扫描阶段、最近扫描耗时、空窗口次数。
+
+三、预期效果
+------------
+- 正常成功页：仍按 rc32 的 0.3-0.7 秒入账。
+- 切换支付宝时若窗口读取卡住：8 秒内退出，监督进程约 5 秒内拉起，
+  重启后若支付消息列表仍在前台，会补记最近 30 分钟的卡片。
+- 第三方 App 内完成、支付宝成功页未前台的付款：打开支付宝“支付消息”
+  停留 1-2 秒即可补记；更早历史不自动补记。
+
+四、构建
+--------
+android.jar: /opt/android-sdk/platforms/android-34/android.jar
+d8:          /opt/android-sdk/build-tools/34.0.0/d8
+module zip:  LocalLedger-PureModule-v1.0.0-rc33.zip
+SHA256:      9cf0ef1c7f442519f070f188f8c6103264649688af14f101de7d5a7eb8a09c3b
+source zip:  LocalLedger-PureModule-v1.0.0-rc33-source.zip（不含 ledger.jar）
+
+五、离线回归（2497 项，0 失败）
+------------------------------
+PaymentParserTest                      1003 passed
+PaymentParserNewFormatsTest             165 passed
+PaymentParserPendingTransferTest        239 passed
+PaymentParserPromotionTest              685 passed
+ScreenCollectorTest                      22 passed
+SafeCollectorTest                        26 passed
+CoreTest                                 43 passed
+DiagnosticCodesTest                       5 passed
+FileLedgerStoreTest                      34 passed
+AlipayServiceCardsTest                   24 passed（新增 3 项列表收款方）
+AlipaySuccessPageTest                    12 passed
+NotifyTextTest                           23 passed
+TransferPagesTest                        22 passed
+CapsuleRuntimeTest                       82 passed
+StoresTest                                5 passed
+control_status_test                       2 passed
+control_notify_test                       4 passed
+capsule_isolation_test                   10 passed
+capsule_compact_test                     14 passed
+webui_contract_test                      77 passed（新增 2 项扫描阶段校验）
+
+六、验证边界
+------------
+离线回归、API34 编译、D8 min-api34 构建通过；未在目标手机重装实测。
+推断的卡死点是 ui.clearCache()/getRootInActiveWindow，真实阶段以 rc33
+诊断页的“扫描阶段”为准。

@@ -1,0 +1,67 @@
+LocalLedger 1.0.0-rc32 发布验证记录
+=====================================
+日期：2026-12-03
+版本：1.0.0-rc32 / versionCode 131
+基线：LocalLedger-rc31-src
+
+一、本版变更（只改识别时序）
+---------------------------
+1. SessionGate 增加“事件安静”早确认：
+   - 硬门槛仍是同一页面指纹连续两次、间隔 >=400ms；
+   - 若无障碍事件流已安静 >=120ms，间隔 >=300ms 即可确认；
+   - 事件仍在持续（页面还在动）时不会走 300ms 路径，仍等满 400ms。
+2. 自适应轮询 waitHint：
+   - 有候选页时只睡到最早可确认时刻（300ms 或 400ms 门槛），
+     不再固定睡 400ms，消除“过早事件唤醒把确认推后一整轮”的抖动。
+3. 短时快轮询：
+   - 页面出现“支付成功/金额/完成”等收据证据、但解析结果为空时，
+     扫描间隔降到 120ms，持续最多 800ms，用于抓半绘制页面的补齐瞬间。
+4. AccessibilityServiceInfo.notificationTimeout：200ms -> 120ms。
+
+二、预期效果
+------------
+成功页出现到写入账本：约 0.5-0.7s（rc31 约 0.6-0.9s，最坏抖动接近 0.9s）。
+稳定判定仍要求两次采样，未取消页面指纹校验。
+胶囊仍在入账后派发；其 app_process 冷启动约 0.4-0.6s，不在本版范围。
+
+三、构建
+--------
+android.jar: /opt/android-sdk/platforms/android-34/android.jar
+d8:          /opt/android-sdk/build-tools/34.0.0/d8
+module zip:  LocalLedger-PureModule-v1.0.0-rc32.zip
+SHA256:      6c2ae8be246d034dfe968568e4127a57fa4e85b19208ef0e13c89fb40d2f6ee5
+source zip:  LocalLedger-PureModule-v1.0.0-rc32-source.zip（不含 ledger.jar）
+
+四、离线回归（2485 项，0 失败）
+------------------------------
+PaymentParserTest                      1003 passed
+PaymentParserNewFormatsTest             165 passed
+PaymentParserPendingTransferTest        239 passed
+PaymentParserPromotionTest              685 passed
+ScreenCollectorTest                      22 passed
+SafeCollectorTest                        26 passed
+CoreTest                                 36 passed（新增 15 项稳定窗、轮询与早确认守卫断言）
+DiagnosticCodesTest                       5 passed
+FileLedgerStoreTest                      34 passed
+AlipayServiceCardsTest                   21 passed
+AlipaySuccessPageTest                    12 passed
+NotifyTextTest                           23 passed
+TransferPagesTest                        22 passed
+CapsuleRuntimeTest                       82 passed
+StoresTest                                5 passed
+control_status_test                       2 passed
+control_notify_test                       4 passed
+capsule_isolation_test                   10 passed
+capsule_compact_test                     14 passed
+webui_contract_test                      75 passed
+
+五、构建产物校验
+----------------
+1. module.prop: version=1.0.0-rc32, versionCode=131。
+2. classes.dex 含 "1.0.0-rc32"、"waitHint"、"pending"；旧 "1.0.0-rc31" 计数为 0。
+3. zip 完整性：unzip -t 通过。
+
+六、验证边界
+------------
+离线回归、API34 编译、D8 min-api34 构建与像素级版式模拟均通过；
+实际耗时与胶囊首帧未在目标手机测量。

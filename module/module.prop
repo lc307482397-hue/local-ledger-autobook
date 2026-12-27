@@ -1,0 +1,6 @@
+id=localledger_autobook
+name=自动记账
+version=1.0.0-rc61
+versionCode=160
+author=LocalLedger contributors
+description=API34+ root-only read-only foreground success-page collector, local ledger and WebUI. No APK, network, payment actions, accessibility toggles, or old app database access.
